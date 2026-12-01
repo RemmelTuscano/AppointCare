@@ -8,6 +8,7 @@ import { formatScheduleId } from '@/lib/schedule-id'
 import { formatDoctorName } from '@/lib/doctor-name'
 import { getClinicDailyConfirmedAppointments } from '@/lib/clinic-appointment-filters'
 import { formatAppointmentSession, sessionForDate, sessionLabel } from '@/lib/appointment-session'
+import { PopularityCharts } from '@/components/ui/dashboard/popularity-charts'
 
 type ClinicAppointment = {
   id: string
@@ -95,6 +96,8 @@ export default function ClinicDashboard() {
         <StatCard title="Pending" value={stats.pending} icon={Clock} color="yellow" />
         <StatCard title="Confirmed" value={stats.confirmed} icon={CheckCircle} color="green" />
       </div>
+
+      <PopularityCharts scope="clinic" />
 
       <Card className="overflow-hidden">
         <CardHeader className="px-4 sm:px-6 py-4 sm:py-5">

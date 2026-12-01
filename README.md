@@ -165,6 +165,11 @@ time. It refreshes every minute;
 pending, completed and cancelled appointments remain available on the appointments page.
 Clinic and patient dashboards show the four most recently created appointments above their statistics.
 
+Clinic dashboard insights show services selected at that clinic. Admin insights show services
+and clinics across the platform. Counts include every appointment status, including cancelled
+requests, so clinic counts do not represent completed visits. The period filter uses appointment
+creation time, and entries without a recorded service are counted separately.
+
 Clinic and patient appointment lists display 10 loaded records per page after filtering;
 their history pages retrieve 10 records per page from the database. Main-list pagination
 does not increase the number of records fetched or bypass database response limits.

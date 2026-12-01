@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ArrowUpRight, CheckCircle2, DatabaseBackup, ShieldCheck, Stethoscope, UsersRound } from 'lucide-react'
 import { requireAdminClient } from '@/lib/supabase/admin-access'
+import { PopularityCharts } from '@/components/ui/dashboard/popularity-charts'
 
 type ClinicSummary = { id: string; name: string; address: string; is_verified: boolean; created_at: string }
 
@@ -58,6 +59,8 @@ export default async function AdminDashboardPage() {
           </div>
         ))}
       </div>
+
+      <PopularityCharts scope="admin" />
 
       <div className="grid gap-6 xl:grid-cols-[1.4fr_0.6fr]">
         <section className="border border-border/80 bg-card shadow-[0_4px_18px_rgba(28,67,59,0.055)]">
