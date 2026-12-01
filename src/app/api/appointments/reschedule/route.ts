@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { dispatchAutomatedNotifications } from '@/lib/notifications'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { recordActivity } from '@/lib/activity'
+import { clinicDateKey } from '@/lib/doctor-calendar'
 
 type RelatedPerson = {
   full_name?: string | null
@@ -98,6 +99,17 @@ export async function POST(request: Request) {
       updatePayload.doctor_id = newDoctorId
     }
 
+    const targetDoctorId = newDoctorId || existingApt.doctor_id
+    if (targetDoctorId) {
+      const { data: unavailableDate, error: calendarError } = await supabase.from('doctor_unavailable_dates')
+        .select('doctor_id').eq('doctor_id', targetDoctorId).eq('unavailable_date', clinicDateKey(scheduledDate)).maybeSingle()
+      if (calendarError) {
+        console.error('Unable to check doctor calendar:', calendarError.message)
+        return NextResponse.json({ error: 'Unable to check doctor availability.' }, { status: 500 })
+      }
+      if (unavailableDate) return NextResponse.json({ error: 'Doctor is unavailable on the selected date. Choose another date or doctor.' }, { status: 409 })
+    }
+
     if (reason) {
       updatePayload.notes = existingApt.notes ? `${existingApt.notes}\n[Rescheduled by Clinic: ${reason}]` : `[Rescheduled by Clinic: ${reason}]`
     }
@@ -124,6 +136,9 @@ export async function POST(request: Request) {
       .maybeSingle()
 
     if (updateErr) {
+      if (updateErr.code === 'P0001' && updateErr.message.includes('Doctor is unavailable on the selected date')) {
+        return NextResponse.json({ error: 'Doctor is unavailable on the selected date. Choose another date or doctor.' }, { status: 409 })
+      }
       console.error('Failed to reschedule appointment:', updateErr.message)
       return NextResponse.json({ error: 'Failed to update appointment.' }, { status: 500 })
     }

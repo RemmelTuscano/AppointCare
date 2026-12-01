@@ -12,6 +12,7 @@ import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Building2, Calendar, CheckCircle, ChevronDown, Clock, MapPin, Pencil, Plus, Trash2, UserCheck, UserRound, UserX, X, type LucideIcon } from 'lucide-react'
 import type { Doctor } from '@/types/database'
+import { DoctorCalendar } from './doctor-calendar'
 
 type RegisteredClinic = {
   id: string
@@ -46,6 +47,7 @@ export default function ClinicDoctors() {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingDoctorId, setEditingDoctorId] = useState<string | null>(null)
   const [doctorToDelete, setDoctorToDelete] = useState<Doctor | null>(null)
+  const [calendarDoctor, setCalendarDoctor] = useState<Doctor | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [updatingDoctorId, setUpdatingDoctorId] = useState<string | null>(null)
@@ -368,6 +370,25 @@ export default function ClinicDoctors() {
             </div>
           </DialogContent>
         </Dialog>
+        <Dialog open={calendarDoctor !== null} onOpenChange={(open) => {
+          if (!open) setCalendarDoctor(null)
+        }}>
+          <DialogContent className="w-[95vw] max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-2 sm:gap-4">
+              <DialogHeader><DialogTitle>Calendar of activities: {calendarDoctor?.name}</DialogTitle></DialogHeader>
+              <button
+                type="button"
+                aria-label="Close calendar of activities"
+                title="Close"
+                onClick={() => setCalendarDoctor(null)}
+                className="grid size-9 shrink-0 place-items-center rounded-md border border-red-200 bg-red-50 text-red-600 shadow-sm transition hover:border-red-300 hover:bg-red-100 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            {calendarDoctor && <DoctorCalendar key={calendarDoctor.id} doctor={calendarDoctor} />}
+          </DialogContent>
+        </Dialog>
       </div>
 
       {message && (
@@ -401,8 +422,8 @@ export default function ClinicDoctors() {
 
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard title="Total doctors" value={doctors.length} icon={Calendar} color="blue" />
-        <StatCard title="Available" value={availableDoctors} icon={CheckCircle} color="green" />
-        <StatCard title="Unavailable" value={unavailableDoctors} icon={Clock} color="yellow" />
+        <StatCard title="Default available" value={availableDoctors} icon={CheckCircle} color="green" />
+        <StatCard title="Default unavailable" value={unavailableDoctors} icon={Clock} color="yellow" />
       </div>
 
       <Card className="overflow-hidden">
@@ -442,7 +463,7 @@ export default function ClinicDoctors() {
               
               <div className="mt-5 flex items-center justify-between border-t border-emerald-100 pt-4">
                 <span className="text-sm font-medium text-muted-foreground">
-                  {doctor.is_available ? 'Available for booking' : 'Unavailable'}
+                  {doctor.is_available ? 'Default: available' : 'Default: unavailable'}
                 </span>
                 <Switch 
                   checked={doctor.is_available}
@@ -450,6 +471,9 @@ export default function ClinicDoctors() {
                   onCheckedChange={() => toggleAvailability(doctor.id, doctor.is_available)}
                 />
               </div>
+              <Button type="button" variant="outline" className="mt-4 w-full" onClick={() => setCalendarDoctor(doctor)}>
+                <Calendar className="mr-2 size-4" /> Calendar of activities
+              </Button>
                 </CardContent>
               </Card>
             ))}

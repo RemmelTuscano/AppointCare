@@ -79,6 +79,16 @@ reconstructed. New entries are classified using trusted Auth app metadata at the
 the action. Changes made through service-role database operations without an administrator
 actor are not recorded as administrator actions.
 
+## Doctor calendar of activities
+
+Before deploying, apply `scripts/migrations/20261201000000_doctor_unavailable_dates.sql`
+in the Supabase SQL Editor for each environment. On the clinic doctors page, each doctor has
+a calendar for selecting one or more dates to mark unavailable or restore to default availability.
+Dates and booking times use Asia/Manila. The existing availability switch remains the default
+for all other dates. Existing appointments are not cancelled or automatically notified when
+a date is blocked; clinics should review those appointments and contact patients as needed.
+Bookings and rescheduling to an unavailable date are rejected.
+
 ## Clinic follow-up appointments
 
 Clinics can select **Follow-up** for a completed appointment in the Done tab. This reopens the

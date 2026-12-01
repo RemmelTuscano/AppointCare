@@ -11,7 +11,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Calendar } from '@/components/ui/calendar'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { format } from 'date-fns'
 import {
   CalendarDays,
   CalendarSync,
@@ -25,11 +24,11 @@ import {
   Search,
   Stethoscope,
   TriangleAlert,
-  XCircle,
 } from 'lucide-react'
 import { formatScheduleId } from '@/lib/schedule-id'
 import { describeNotificationStatus, notificationsAccepted } from '@/lib/notification-status'
 import { filterClinicAppointments, type ClinicAppointmentStatusFilter } from '@/lib/clinic-appointment-filters'
+import { calendarDateKey, clinicDateKey, formatClinicDateTime } from '@/lib/doctor-calendar'
 
 type ClinicAppointment = {
   id: string
@@ -52,6 +51,7 @@ type AvailableDoctor = {
   name: string
   specialization: string | null
   is_available: boolean
+  doctor_unavailable_dates: { unavailable_date: string }[]
 }
 
 const TIME_SLOTS = [
@@ -86,9 +86,7 @@ function applyTimeSlot(date: Date, slot: string) {
   const minutes = Number(time.split(':')[1])
   if (modifier === 'PM' && hours < 12) hours += 12
   if (modifier === 'AM' && hours === 12) hours = 0
-  const result = new Date(date)
-  result.setHours(hours, minutes, 0, 0)
-  return result
+  return new Date(`${calendarDateKey(date)}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00+08:00`)
 }
 
 export default function ClinicAppointments() {
@@ -139,10 +137,11 @@ export default function ClinicAppointments() {
       setLoadError(null)
 
       // Also fetch clinic doctors for reassignments
-      const { data: docs } = await supabase
+      const { data: docs, error: doctorsError } = await supabase
         .from('doctors')
-        .select('id, name, specialization, is_available')
+        .select('id, name, specialization, is_available, doctor_unavailable_dates(unavailable_date)')
         .eq('clinic_id', clinic.id)
+      if (doctorsError) throw new Error('Failed to load doctor availability.')
       setClinicDoctors(docs || [])
     } catch (error) {
       console.error('Could not load appointments:', error)
@@ -282,7 +281,8 @@ export default function ClinicAppointments() {
 
   const openRescheduleModal = (apt: ClinicAppointment) => {
     setReschedulingApt(apt)
-    setRescheduleDate(apt.status === 'completed' ? undefined : new Date(apt.scheduled_at))
+    const [year, month, day] = clinicDateKey(new Date(apt.scheduled_at)).split('-').map(Number)
+    setRescheduleDate(apt.status === 'completed' ? undefined : new Date(year, month - 1, day))
     setSelectedTimeSlot((current) => apt.status === 'completed' ? '' : current || '09:00 AM')
     setSelectedDoctorId(apt.doctor_id || '')
     setRescheduleReason(apt.doctor && !apt.doctor.is_available ? 'Doctor unavailable - clinic reassigning' : '')
@@ -509,7 +509,7 @@ export default function ClinicAppointments() {
                       </span>
                       <span className="flex items-center gap-1.5">
                         <CalendarDays className="size-4 text-emerald-700" />
-                        {format(new Date(apt.scheduled_at), 'PPp')}
+                        {formatClinicDateTime(new Date(apt.scheduled_at))}
                       </span>
                       {apt.patient?.email && (
                         <span className="flex items-center gap-1 text-xs">
@@ -722,7 +722,10 @@ export default function ClinicAppointments() {
                     <button
                       key={doc.id}
                       type="button"
-                      onClick={() => setSelectedDoctorId(doc.id)}
+                      onClick={() => {
+                        setSelectedDoctorId(doc.id)
+                        setRescheduleDate(undefined)
+                      }}
                       className={`flex flex-col items-start p-2.5 rounded-md border text-left text-xs transition-all ${
                         selectedDoctorId === doc.id
                           ? 'border-emerald-600 bg-emerald-50 text-emerald-950 font-semibold ring-1 ring-emerald-500'
@@ -745,7 +748,7 @@ export default function ClinicAppointments() {
 
               {/* Select Date */}
               <div className="space-y-2">
-                <Label className="text-sm font-semibold text-emerald-950">Select Date</Label>
+                <Label className="text-sm font-semibold text-emerald-950">Select Date (Philippine time)</Label>
                 <div className="flex justify-center rounded-lg border border-emerald-100 bg-white p-2">
                   <Calendar
                     mode="single"
@@ -757,7 +760,7 @@ export default function ClinicAppointments() {
                         setSelectedTimeSlot('')
                       }
                     }}
-                    disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
+                    disabled={(date) => calendarDateKey(date) < clinicDateKey(new Date()) || !!clinicDoctors.find((doctor) => doctor.id === selectedDoctorId)?.doctor_unavailable_dates.some((entry) => entry.unavailable_date === calendarDateKey(date))}
                   />
                 </div>
               </div>

@@ -26,7 +26,7 @@ function load(relativePath, mocks = {}) {
 }
 
 function fixture() {
-  const state = { user: { id: 'patient' }, appointment: null, clinicId: 'clinic', doctor: { id: 'doctor', name: 'Doctor', specialization: 'Dentistry', is_available: true }, bookingError: null }
+  const state = { user: { id: 'patient' }, appointment: null, clinicId: 'clinic', doctor: { id: 'doctor', name: 'Doctor', specialization: 'Dentistry', is_available: true }, bookingError: null, unavailableDate: null, calendarError: null, queriedDate: null }
   const admin = {
     from(table) {
       if (table === 'clinics') return { select: () => ({ eq: () => ({
@@ -35,6 +35,13 @@ function fixture() {
       }) }) }
       if (table === 'doctors') {
         const query = { select: () => query, eq: () => query, single: async () => ({ data: state.doctor, error: null }) }
+        return query
+      }
+      if (table === 'doctor_unavailable_dates') {
+        const query = { select: () => query, eq: (column, value) => {
+          if (column === 'unavailable_date') state.queriedDate = value
+          return query
+        }, maybeSingle: async () => ({ data: state.unavailableDate === state.queriedDate ? { doctor_id: 'doctor' } : null, error: state.calendarError }) }
         return query
       }
       assert.equal(table, 'appointments')
@@ -64,6 +71,7 @@ function fixture() {
     ...common,
     '@supabase/supabase-js': { createClient: () => admin },
     '@/lib/services': load('src/lib/services.ts'),
+    '@/lib/doctor-calendar': load('src/lib/doctor-calendar.ts'),
   })
   const { GET } = load('src/app/api/clinic/appointments/route.ts', {
     ...common,
@@ -100,4 +108,27 @@ test('database errors do not report a successful booking', async () => {
   const { state, POST } = fixture()
   state.bookingError = { message: 'database unavailable' }
   assert.equal((await POST(request(valid))).status, 500)
+})
+
+test('doctor calendar blocks the Manila date, while other dates remain bookable', async () => {
+  const { state, POST } = fixture()
+  state.unavailableDate = '2026-12-02'
+  const body = { ...valid, scheduledAt: '2026-12-01T16:30:00Z' }
+  const blocked = await POST(request(body))
+  assert.equal(state.queriedDate, '2026-12-02')
+  assert.equal(blocked.status, 409)
+  assert.equal(blocked.body.code, 'DOCTOR_DATE_UNAVAILABLE')
+  assert.equal(state.appointment, null)
+  assert.equal((await POST(request({ ...valid, scheduledAt: '2026-12-01T15:30:00Z' }))).status, 200)
+})
+
+test('calendar errors and database calendar conflicts are not reported as bookings', async () => {
+  const { state, POST } = fixture()
+  state.calendarError = { message: 'database unavailable' }
+  assert.equal((await POST(request(valid))).status, 500)
+  state.calendarError = null
+  state.bookingError = { code: 'P0001', message: 'Doctor is unavailable on the selected date' }
+  const response = await POST(request(valid))
+  assert.equal(response.status, 409)
+  assert.equal(response.body.code, 'DOCTOR_DATE_UNAVAILABLE')
 })

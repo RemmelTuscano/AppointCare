@@ -6,13 +6,15 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 interface CalendarProps {
   mode?: 'single'
   selected?: Date
+  selectedDates?: Date[]
   onSelect?: (date?: Date) => void
   disabled?: (date: Date) => boolean
+  marked?: (date: Date) => boolean
   className?: string
 }
 
-export function Calendar({ selected, onSelect, disabled, className }: CalendarProps) {
-  const [displayedMonth, setDisplayedMonth] = React.useState(() => startOfMonth(selected ?? new Date()))
+export function Calendar({ selected, selectedDates, onSelect, disabled, marked, className }: CalendarProps) {
+  const [displayedMonth, setDisplayedMonth] = React.useState(() => startOfMonth(selected ?? selectedDates?.[0] ?? new Date()))
 
   const days = getCalendarDays(displayedMonth)
   const monthLabel = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(displayedMonth)
@@ -48,13 +50,15 @@ export function Calendar({ selected, onSelect, disabled, className }: CalendarPr
           if (!day) return <div key={`empty-${index}`} className="aspect-square w-full" aria-hidden="true" />
 
           const isSelected = selected?.toDateString() === day.toDateString()
+            || !!selectedDates?.some((date) => date.toDateString() === day.toDateString())
           const isDisabled = disabled ? disabled(day) : false
+          const isMarked = marked ? marked(day) : false
           return (
             <button
               key={day.toISOString()}
               type="button"
               disabled={isDisabled}
-              aria-label={new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(day)}
+              aria-label={`${new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(day)}${isMarked ? ', unavailable' : ''}`}
               aria-pressed={isSelected}
               onClick={() => {
                 if (!isDisabled) {
@@ -64,7 +68,7 @@ export function Calendar({ selected, onSelect, disabled, className }: CalendarPr
               }}
               className={[
                 'aspect-square w-full rounded-md text-sm font-medium transition-colors focus:outline-none focus:ring-3 focus:ring-emerald-100',
-                isSelected ? 'bg-emerald-700 text-white hover:bg-emerald-800' : 'text-gray-700 hover:bg-emerald-50 hover:text-emerald-950',
+                isSelected ? 'bg-emerald-700 text-white hover:bg-emerald-800' : isMarked ? 'bg-red-100 text-red-800 hover:bg-red-200' : 'text-gray-700 hover:bg-emerald-50 hover:text-emerald-950',
                 isDisabled ? 'cursor-not-allowed text-gray-300 opacity-60 hover:bg-transparent hover:text-gray-300' : '',
               ].join(' ')}
             >

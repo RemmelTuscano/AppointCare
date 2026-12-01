@@ -9,13 +9,14 @@ import { Calendar } from '@/components/ui/calendar'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ArrowLeft, CalendarDays, CheckCircle2, CircleAlert, Clock3, MapPin, Stethoscope, UserCheck, UserRound } from 'lucide-react'
 import { getServicesBySpecialization } from '@/lib/services'
-import { SERVICES_BY_SPECIALIZATION } from '@/lib/services'
+import { calendarDateKey, clinicDateKey } from '@/lib/doctor-calendar'
 
 type ClinicDoctor = {
   id: string
   name: string
   specialization: string | null
   is_available: boolean
+  doctor_unavailable_dates: { unavailable_date: string }[]
 }
 
 type Clinic = {
@@ -41,16 +42,11 @@ function applyTimeSlot(date: Date, slot: string) {
   const minutes = Number(time.split(':')[1])
   if (modifier === 'PM' && hours < 12) hours += 12
   if (modifier === 'AM' && hours === 12) hours = 0
-  const result = new Date(date)
-  result.setHours(hours, minutes, 0, 0)
-  return result
+  return new Date(`${calendarDateKey(date)}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00+08:00`)
 }
 
 function isPastTimeSlot(date: Date, slot: string, now = new Date()) {
-  const isToday = date.getFullYear() === now.getFullYear()
-    && date.getMonth() === now.getMonth()
-    && date.getDate() === now.getDate()
-  return isToday && applyTimeSlot(date, slot) <= now
+  return applyTimeSlot(date, slot) <= now
 }
 
 export default function PatientClinics() {
@@ -334,7 +330,7 @@ export default function PatientClinics() {
                 <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:gap-8">
                   <section className="min-w-0" aria-labelledby="booking-date-heading">
                     <h3 id="booking-date-heading" className="flex items-center gap-2 font-semibold text-emerald-950"><CalendarDays className="size-4 text-emerald-700" /> Select a date</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">Appointments are available Monday to Saturday.</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Appointments are available Monday to Saturday, excluding the doctor’s unavailable dates. Times are Philippine time.</p>
                     <Calendar
                       mode="single"
                       selected={selectedDate}
@@ -342,7 +338,7 @@ export default function PatientClinics() {
                         setSelectedDate(date)
                         setSelectedTime('')
                       }}
-                      disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0)) || date.getDay() === 0}
+                      disabled={(date) => calendarDateKey(date) < clinicDateKey(new Date()) || date.getDay() === 0 || !!doctors.find((doctor) => doctor.id === selectedDoctor)?.doctor_unavailable_dates.some((entry) => entry.unavailable_date === calendarDateKey(date))}
                       className="mt-4 rounded-md border border-emerald-100 bg-white"
                     />
                   </section>
@@ -479,7 +475,7 @@ export default function PatientClinics() {
               <p className="text-muted-foreground">{bookingResult.message}</p>
               {bookingResult.scheduledAt && (
                 <p className="text-muted-foreground">
-                  Requested date: <span className="font-medium text-foreground">{new Date(bookingResult.scheduledAt).toLocaleDateString()}</span>
+                  Requested date: <span className="font-medium text-foreground">{new Date(bookingResult.scheduledAt).toLocaleDateString(undefined, { timeZone: 'Asia/Manila' })}</span>
                 </p>
               )}
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

@@ -436,6 +436,8 @@ test('reminders require configured secret and never return patient details', asy
     let dispatched = 0
     let cancellationPending = false
     let statusBeforeUpdate = null
+    let unavailableDate = null
+    let calendarError = null
     const appointment = {
       id: 'a', clinic_id: 'clinic-a', patient_id: 'patient', scheduled_at: '2026-01-01T10:00:00Z',
       status: 'confirmed',
@@ -445,6 +447,7 @@ test('reminders require configured secret and never return patient details', asy
       from(table) {
         if (table === 'clinics') return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: ownedClinic, error: null }) }) }) }
         if (table === 'doctors') return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: doctor, error: null }) }) }) }) }
+        if (table === 'doctor_unavailable_dates') return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: unavailableDate, error: calendarError }) }) }) }) }
         assert.equal(table, 'appointments')
         return {
           select: () => ({ eq: () => ({ eq: (column, clinicId) => ({
@@ -476,6 +479,7 @@ test('reminders require configured secret and never return patient details', asy
       '@/lib/supabase/server': { createClient: async () => session(user) },
       '@/lib/supabase/admin': { createAdminClient: () => admin },
       '@/lib/activity': { recordActivity: async () => {} },
+      '@/lib/doctor-calendar': { clinicDateKey: () => '2026-01-02' },
       '@/lib/notifications': { dispatchAutomatedNotifications: async () => {
         dispatched++
         return { scheduleId: 'schedule', inAppNotifications: [] }
@@ -492,9 +496,21 @@ test('reminders require configured secret and never return patient details', asy
     assert.equal(updates, 0)
     assert.equal(dispatched, 0)
     doctor = { id: 'doctor-a', is_available: true }
+    unavailableDate = { doctor_id: 'doctor-a' }
+    assert.equal((await POST(request('doctor-a'))).status, 409)
+    assert.equal(updates, 0)
+    unavailableDate = null
+    calendarError = { message: 'database unavailable' }
+    assert.equal((await POST(request('doctor-a'))).status, 500)
+    assert.equal(updates, 0)
+    calendarError = null
     assert.equal((await POST(request('doctor-a'))).status, 200)
     assert.equal(updates, 1)
     assert.equal(dispatched, 1)
+    unavailableDate = { doctor_id: 'doctor-a' }
+    assert.equal((await POST(request())).status, 409)
+    assert.equal(updates, 1)
+    unavailableDate = null
     cancellationPending = true
     assert.equal((await POST(request('doctor-a'))).status, 409)
     assert.equal(dispatched, 1)

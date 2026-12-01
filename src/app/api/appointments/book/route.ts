@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { getServicesBySpecialization } from '@/lib/services'
+import { clinicDateKey } from '@/lib/doctor-calendar'
 
 export async function POST(request: Request) {
   try {
@@ -43,6 +44,14 @@ export async function POST(request: Request) {
     const appointmentDate = new Date(scheduledAt)
     if (Number.isNaN(appointmentDate.getTime())) return NextResponse.json({ error: 'The appointment date is invalid.' }, { status: 400 })
 
+    const { data: unavailableDate, error: calendarError } = await admin.from('doctor_unavailable_dates')
+      .select('doctor_id').eq('doctor_id', doctorId).eq('unavailable_date', clinicDateKey(appointmentDate)).maybeSingle()
+    if (calendarError) {
+      console.error('Unable to check doctor calendar:', calendarError)
+      return NextResponse.json({ error: 'Unable to check doctor availability.' }, { status: 500 })
+    }
+    if (unavailableDate) return NextResponse.json({ code: 'DOCTOR_DATE_UNAVAILABLE', error: 'This doctor is unavailable on the selected date. Please choose another date.' }, { status: 409 })
+
     const dayStart = new Date(appointmentDate)
     dayStart.setUTCHours(0, 0, 0, 0)
     const dayEnd = new Date(dayStart)
@@ -69,6 +78,9 @@ export async function POST(request: Request) {
       .single()
 
     if (bookingError || !appointment) {
+      if (bookingError?.code === 'P0001' && bookingError.message.includes('Doctor is unavailable on the selected date')) {
+        return NextResponse.json({ code: 'DOCTOR_DATE_UNAVAILABLE', error: 'This doctor is unavailable on the selected date. Please choose another date.' }, { status: 409 })
+      }
       console.error('Appointment booking failed:', bookingError)
       return NextResponse.json({ error: 'Unable to create appointment. Please try again.' }, { status: 500 })
     }
