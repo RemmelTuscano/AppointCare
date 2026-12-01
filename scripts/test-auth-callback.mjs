@@ -72,11 +72,19 @@ test('creates a missing patient profile with signup contact details', async () =
 
 test('clinic callback does not overwrite existing clinic details', async () => {
   const { state, callback } = fixture('clinic')
+  state.user.user_metadata.clinic_type = 'Dental'
   assert.equal(await callback(), 'https://example.test/clinic/dashboard')
   assert.equal(state.calls.length, 1)
   assert.equal(state.calls[0].table, 'clinics')
   assert.equal(state.calls[0].options.onConflict, 'user_id')
   assert.equal(state.calls[0].options.ignoreDuplicates, true)
+  assert.equal(state.calls[0].values.clinic_type, 'Dental')
+})
+
+test('clinic callback permits an unspecified clinic type for older accounts', async () => {
+  const { state, callback } = fixture('clinic')
+  assert.equal(await callback(), 'https://example.test/clinic/dashboard')
+  assert.equal(state.calls[0].values.clinic_type, null)
 })
 
 test('profile lookup and creation failures are reported', async () => {

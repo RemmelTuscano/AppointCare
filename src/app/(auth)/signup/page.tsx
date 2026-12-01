@@ -13,9 +13,21 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Stethoscope, User, MapPin, Mail, Lock, Phone, ArrowLeft, AlertCircle, Check, ChevronDown, Eye, EyeOff } from 'lucide-react'
 
+const CLINIC_TYPES = [
+  'General Medicine',
+  'Dental',
+  'Pediatrics',
+  'OB-GYN',
+  'Specialty Medicine',
+  'Diagnostic Laboratory',
+  'Medical Imaging',
+  'Physical Therapy',
+] as const
+
 type SignupFormData = {
   fullname?: string
   clinicName?: string
+  clinicType?: string
   email: string
   address: string
   phone: string
@@ -240,6 +252,12 @@ export default function SignupPage({ onSwitchToLogin }: { onSwitchToLogin?: () =
       return
     }
 
+    if (role === 'clinic' && !CLINIC_TYPES.some((type) => type === formData.clinicType)) {
+      setError('Please select a clinic type.')
+      setLoading(false)
+      return
+    }
+
     if (formData.password !== formData.confirmPassword) {
       setError('Passwords do not match')
       setLoading(false)
@@ -263,7 +281,7 @@ export default function SignupPage({ onSwitchToLogin }: { onSwitchToLogin?: () =
             full_name: role === 'clinic' ? formData.clinicName : formData.fullname,
             address: formData.address,
             phone,
-            ...(role === 'clinic' ? { clinic_name: formData.clinicName } : {}),
+            ...(role === 'clinic' ? { clinic_name: formData.clinicName, clinic_type: formData.clinicType } : {}),
           },
           emailRedirectTo: `${getSiteUrl()}/auth/callback`,
         },
@@ -519,6 +537,7 @@ function PatientSignupForm({ onSubmit, loading, error, addressListId }: { onSubm
 function ClinicSignupForm({ onSubmit, loading, error, addressListId }: { onSubmit: SignupSubmit; loading: boolean; error: string; addressListId: string }) {
   const [formData, setFormData] = useState({
     clinicName: '',
+    clinicType: '',
     email: '',
     address: '',
     phone: '',
@@ -614,6 +633,21 @@ function ClinicSignupForm({ onSubmit, loading, error, addressListId }: { onSubmi
           />
         </div>
         {validationErrors.clinicName && <p className="text-[10px] sm:text-xs text-red-500 flex items-center gap-1"><AlertCircle className="h-3 w-3 flex-shrink-0" />{validationErrors.clinicName}</p>}
+      </div>
+
+      <div className="space-y-1.5 sm:space-y-2">
+        <Label htmlFor="clinic-type" className="text-xs sm:text-sm">Clinic Type</Label>
+        <select
+          id="clinic-type"
+          name="clinicType"
+          value={formData.clinicType}
+          onChange={(event) => handleFieldChange('clinicType', event.target.value)}
+          className="h-9 w-full rounded-md border border-input bg-white px-3 text-xs outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 sm:h-10 sm:text-sm"
+          required
+        >
+          <option value="">Select a clinic type</option>
+          {CLINIC_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+        </select>
       </div>
 
       <div className="space-y-1.5 sm:space-y-2">

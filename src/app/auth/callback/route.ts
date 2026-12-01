@@ -74,6 +74,7 @@ export async function GET(request: Request) {
             address: user.user_metadata.address || 'Address pending',
             phone: user.user_metadata.phone || null,
             email: user.email,
+            clinic_type: user.user_metadata.clinic_type || null,
           }, { onConflict: 'user_id', ignoreDuplicates: true })
           if (clinicError) {
             console.error('Could not create clinic profile:', clinicError)
