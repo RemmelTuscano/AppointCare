@@ -6,10 +6,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Calendar, CheckCircle, Clock, Hash, UserRound, type LucideIcon } from 'lucide-react'
 import { formatScheduleId } from '@/lib/schedule-id'
 import { getClinicDailyConfirmedAppointments } from '@/lib/clinic-appointment-filters'
-import { sessionForDate, sessionLabel } from '@/lib/appointment-session'
+import { formatAppointmentSession, sessionForDate, sessionLabel } from '@/lib/appointment-session'
 
 type ClinicAppointment = {
   id: string
+  created_at: string
   status: string
   scheduled_at: string
   service: string | null
@@ -24,6 +25,7 @@ export default function ClinicDashboard() {
   const supabase = createClient()
   const today = new Date()
   const dailyConfirmedAppointments = getClinicDailyConfirmedAppointments(appointments, today)
+  const recentAppointments = [...appointments].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 4)
 
   useEffect(() => {
     const fetchAppointments = async () => {
@@ -48,7 +50,7 @@ export default function ClinicDashboard() {
       } else {
         const { data } = await supabase
           .from('appointments')
-          .select('id, status, scheduled_at, service, notes, patient:profiles(full_name), doctor:doctors(name)')
+          .select('id, created_at, status, scheduled_at, service, notes, patient:profiles(full_name), doctor:doctors(name)')
           .eq('clinic_id', clinic.id)
           .order('scheduled_at', { ascending: false })
         list = (data || []) as ClinicAppointment[]
@@ -72,6 +74,20 @@ export default function ClinicDashboard() {
         <h1 className="mt-1 font-heading text-2xl sm:text-3xl md:text-4xl font-medium text-foreground">Welcome back</h1>
         <p className="mt-2 text-xs sm:text-sm text-muted-foreground">Keep track of patient appointments and care requests in one place.</p>
       </header>
+
+      <Card className="overflow-hidden">
+        <CardHeader className="px-4 sm:px-6 py-4 sm:py-5">
+          <CardTitle className="font-heading text-base sm:text-lg text-foreground">Recent appointments</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 px-4 sm:px-6 py-4 sm:py-5">
+          {recentAppointments.length === 0 ? <p className="text-sm text-muted-foreground">No appointments found.</p> : recentAppointments.map((appointment) => (
+            <div key={appointment.id} className="rounded-md border border-border/80 bg-muted/45 p-3">
+              <p className="font-semibold text-emerald-950">{appointment.patient?.full_name || 'Patient'} · {formatScheduleId(appointment.id)}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{formatAppointmentSession(appointment.scheduled_at)} · {appointment.status}</p>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
 
       <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-3">
         <StatCard title="Total appointments" value={stats.total} icon={Calendar} color="blue" />

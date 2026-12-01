@@ -34,7 +34,19 @@ const filters = load('src/lib/clinic-appointment-filters.ts', {
   '@/lib/doctor-calendar': calendar,
   '@/lib/appointment-session': sessions,
 })
-const { filterClinicAppointments, getClinicDailyConfirmedAppointments, groupClinicDailyConfirmedAppointments } = filters
+const { filterClinicAppointments, getClinicDailyConfirmedAppointments, groupClinicDailyConfirmedAppointments, groupAppointmentsByServiceAndDoctor } = filters
+
+test('daily groups distinguish services and doctor IDs, including unassigned fields', () => {
+  const rows = [
+    { id: 'a', service: 'Checkup', doctor: { id: '1', name: 'Lee' } },
+    { id: 'b', service: 'Checkup', doctor: { id: '2', name: 'Lee' } },
+    { id: 'c', service: 'Checkup', doctor: { id: '1', name: 'Lee' } },
+    { id: 'd', service: null, doctor: null },
+    { id: 'e', service: 'Checkup', doctor: null },
+  ]
+  const groups = groupAppointmentsByServiceAndDoctor(rows)
+  assert.deepEqual(Array.from(groups, group => ids(group.appointments)), [['a', 'c'], ['b'], ['d'], ['e']])
+})
 
 test('daily accommodation groups only confirmed appointments on the Manila date', () => {
   const rows = [
@@ -91,7 +103,7 @@ test('daily clinic schedule includes only confirmed appointments on that date in
 
 test('daily accommodation renders separate session sections and hides unconfirmed appointments', () => {
   const rows = [
-    { id: 'm', status: 'confirmed', scheduled_at: '2026-01-08T00:00:00Z', patient: { full_name: 'Morning Patient' }, doctor: { name: 'Santos' }, service: 'Checkup' },
+    { id: 'm', status: 'confirmed', scheduled_at: '2026-01-08T00:00:00Z', patient: { full_name: 'Morning Patient' }, doctor: { id: 'doctor', name: 'Santos' }, service: 'Checkup' },
     { id: 'a', status: 'confirmed', scheduled_at: '2026-01-08T05:00:00Z', patient: { full_name: 'Afternoon Patient' }, doctor: null, service: null },
     { id: 'p', status: 'pending', scheduled_at: '2026-01-08T00:00:00Z', patient: { full_name: 'Pending Patient' }, doctor: null, service: null },
   ]

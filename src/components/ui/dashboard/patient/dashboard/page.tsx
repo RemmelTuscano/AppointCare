@@ -30,7 +30,7 @@ export default function PatientDashboard() {
         .from('appointments')
         .select('*, clinic:clinics(name, address), doctor:doctors(name, specialization)')
         .eq('patient_id', user.id)
-        .order('scheduled_at', { ascending: false })
+        .order('created_at', { ascending: false })
 
       const list = (data || []) as Appointment[]
       setAppointments(list)
@@ -52,15 +52,9 @@ export default function PatientDashboard() {
         <p className="mt-2 text-xs sm:text-sm text-muted-foreground">Keep track of your appointments and care requests in one place.</p>
       </header>
 
-      <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-3">
-        <StatCard title="Total Visits" value={stats.total} icon={Calendar} color="blue" />
-        <StatCard title="Pending" value={stats.pending} icon={Clock} color="yellow" />
-        <StatCard title="Confirmed" value={stats.confirmed} icon={CheckCircle} color="green" />
-      </div>
-
       <Card className="overflow-hidden">
         <CardHeader className="px-4 sm:px-6 py-4 sm:py-5">
-          <CardTitle className="font-heading text-base sm:text-lg text-foreground">Upcoming appointments</CardTitle>
+          <CardTitle className="font-heading text-base sm:text-lg text-foreground">Recent appointments</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 sm:space-y-4 px-4 sm:px-6 py-4 sm:py-5">
           {appointments.length === 0 ? (
@@ -92,6 +86,11 @@ export default function PatientDashboard() {
           )}
         </CardContent>
       </Card>
+      <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-3">
+        <StatCard title="Total Visits" value={stats.total} icon={Calendar} color="blue" />
+        <StatCard title="Pending" value={stats.pending} icon={Clock} color="yellow" />
+        <StatCard title="Confirmed" value={stats.confirmed} icon={CheckCircle} color="green" />
+      </div>
     </div>
   )
 }

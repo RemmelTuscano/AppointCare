@@ -35,6 +35,99 @@ function session(user, error = null) {
 
 const privacyMasking = loadModule('src/lib/privacy-masking.ts', {})
 
+test('follow-ups require clinic ownership and create a separate appointment only for completed visits', async () => {
+  let user = null
+  let clinic = null
+  let doctor = null
+  let blocked = null
+  let insertError = null
+  let notificationFails = false
+  let inserted = null
+  let notifications = 0
+  const original = {
+    id: 'original', clinic_id: 'clinic-a', patient_id: 'patient', status: 'completed', service: 'Checkup',
+    patient: { full_name: 'Patient', email: 'patient@example.test', phone: null },
+    clinic: { user_id: 'owner', name: 'Clinic', address: 'Address' },
+  }
+  const admin = {
+    from(table) {
+      if (table === 'clinics') return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: clinic, error: null }) }) }) }
+      if (table === 'doctors') return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: doctor, error: null }) }) }) }) }
+      if (table === 'doctor_unavailable_dates') return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: blocked, error: null }) }) }) }) }
+      assert.equal(table, 'appointments')
+      return {
+        select: () => ({ eq: () => ({ eq: (column, clinicId) => ({ maybeSingle: () => ({
+          overrideTypes: async () => ({ data: clinicId === original.clinic_id ? { ...original } : null, error: null }),
+        }) }) }) }),
+        insert: values => ({ select: () => ({ single: async () => {
+          if (insertError) return { data: null, error: insertError }
+          inserted = { id: 'follow-up', ...values }
+          return { data: inserted, error: null }
+        } }) }),
+      }
+    },
+  }
+  const sessions = loadModule('src/lib/appointment-session.ts', {
+    './doctor-calendar': loadModule('src/lib/doctor-calendar.ts', {}),
+  })
+  const { POST } = loadModule('src/app/api/appointments/follow-up/route.ts', {
+    'next/server': { NextResponse: { json: (body, options = {}) => ({ body, status: options.status || 200 }) } },
+    '@/lib/supabase/server': { createClient: async () => session(user) },
+    '@/lib/supabase/admin': { createAdminClient: () => admin },
+    '@/lib/doctor-calendar': { clinicDateKey: () => '2099-01-03' },
+    '@/lib/appointment-session': sessions,
+    '@/lib/services': { getServicesBySpecialization: specialty => specialty === 'General' ? ['Checkup'] : [] },
+    '@/lib/activity': { recordActivity: async () => {} },
+    '@/lib/notifications': {
+      dispatchAutomatedNotifications: async payload => {
+        notifications++
+        assert.equal(payload.type, 'follow_up')
+        assert.equal(payload.appointmentId, 'follow-up')
+        if (notificationFails) throw new Error('provider failure')
+        return { inAppNotifications: [] }
+      },
+      storeInAppNotifications: async () => {},
+    },
+  })
+  const request = (date = '2099-01-03T00:00:00Z') => ({ json: async () => ({
+    appointmentId: 'original', newScheduledAt: date, newDoctorId: 'doctor',
+  }) })
+  assert.equal((await POST(request())).status, 401)
+  user = { id: 'owner' }
+  assert.equal((await POST(request())).status, 403)
+  clinic = { id: 'other-clinic' }
+  assert.equal((await POST(request())).status, 404)
+  clinic = { id: 'clinic-a' }
+  original.status = 'confirmed'
+  assert.equal((await POST(request())).status, 409)
+  original.status = 'completed'
+  assert.equal((await POST(request('2000-01-03T00:00:00Z'))).status, 400)
+  assert.equal((await POST(request())).status, 409)
+  doctor = { id: 'doctor', name: 'Doctor', specialization: 'Other', is_available: true }
+  assert.equal((await POST(request())).status, 409)
+  doctor.specialization = 'General'
+  blocked = { doctor_id: 'doctor' }
+  assert.equal((await POST(request())).status, 409)
+  blocked = null
+  insertError = { code: 'P0001', message: 'Appointment session is full' }
+  assert.equal((await POST(request())).status, 409)
+  insertError = { code: 'P0001', message: 'Follow-up requires a completed appointment' }
+  assert.equal((await POST(request())).status, 409)
+  assert.equal(inserted, null)
+  assert.equal(notifications, 0)
+  insertError = null
+  const result = await POST(request())
+  assert.equal(result.status, 200)
+  assert.equal(result.body.appointment.id, 'follow-up')
+  assert.equal(inserted.follow_up_of, original.id)
+  assert.equal(inserted.status, 'confirmed')
+  assert.equal(original.status, 'completed')
+  notificationFails = true
+  const warning = await POST(request())
+  assert.equal(warning.status, 200)
+  assert.match(warning.body.notificationError, /created/)
+})
+
 test('admin access requires verified server-controlled metadata', async () => {
   const admin = { privileged: true }
   let user = null
@@ -548,18 +641,16 @@ test('reminders require configured secret and never return patient details', asy
     appointment.status = 'completed'
     assert.equal((await POST(request('doctor-a', '2000-01-02T00:00:00Z'))).status, 400)
     const future = '2099-01-03T00:00:00.000Z'
-    assert.equal((await POST(request('doctor-a', future))).status, 200)
-    assert.equal(lastNotification.type, 'follow_up')
-    assert.equal(lastNotification.reason, undefined)
+    assert.equal((await POST(request('doctor-a', future))).status, 409)
     assert.equal(appointment.id, 'a')
-    assert.equal(appointment.status, 'confirmed')
-    assert.equal(appointment.scheduled_at, future)
-    assert.equal(dispatched, 2)
-    appointment.status = 'completed'
+    assert.equal(appointment.status, 'completed')
+    assert.notEqual(appointment.scheduled_at, future)
+    assert.equal(dispatched, 1)
+    appointment.status = 'confirmed'
     statusBeforeUpdate = 'cancelled'
     assert.equal((await POST(request('doctor-a', future))).status, 409)
     assert.equal(appointment.status, 'cancelled')
-    assert.equal(dispatched, 2)
+    assert.equal(dispatched, 1)
   })
   const request = (token) => ({ headers: { get: () => token } })
   try {

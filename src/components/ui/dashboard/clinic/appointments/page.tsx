@@ -276,6 +276,11 @@ export default function ClinicAppointments() {
 
   const handleRescheduleSubmit = async () => {
     if (!reschedulingApt || !rescheduleDate || !selectedTimeSlot) return
+    const isFollowUp = reschedulingApt.status === 'completed'
+    if (isFollowUp && !selectedDoctorId) {
+      setRescheduleError('Select a doctor for the follow-up.')
+      return
+    }
     const newDate = sessionStart(rescheduleDate, selectedTimeSlot)
     if (newDate.getTime() <= Date.now()) {
       setRescheduleError('Choose a session that has not started.')
@@ -285,7 +290,7 @@ export default function ClinicAppointments() {
     setRescheduleError(null)
 
     try {
-      const response = await fetch('/api/appointments/reschedule', {
+      const response = await fetch(isFollowUp ? '/api/appointments/follow-up' : '/api/appointments/reschedule', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -303,16 +308,27 @@ export default function ClinicAppointments() {
         throw new Error(data.error || 'Failed to reschedule appointment')
       }
 
-      const allAccepted = data.notifications && notificationsAccepted(data.notifications)
-      const actionLabel = reschedulingApt.status === 'completed' ? 'Follow-up scheduled' : 'Appointment rescheduled'
+      const allAccepted = data.notifications && notificationsAccepted(data.notifications) && !data.notificationError
+      const actionLabel = isFollowUp ? 'Follow-up scheduled' : 'Appointment rescheduled'
       setActionResult({
         type: allAccepted ? 'success' : 'warning',
         title: allAccepted ? actionLabel : `${actionLabel}; notifications need attention`,
-        message: `${actionLabel} [${formatScheduleId(reschedulingApt.id)}]. ${data.notifications ? describeNotificationStatus(data.notifications) : 'Notification status was not returned.'}`,
+        message: `${actionLabel} [${formatScheduleId(data.appointment.id)}]. ${data.notifications ? describeNotificationStatus(data.notifications) : 'Notification status was not returned.'}${data.notificationError ? ` ${data.notificationError}` : ''}`,
       })
 
       setReschedulingApt(null)
-      setAppointments((current) => sortAppointments(current.map((item) => (
+      const selectedFollowUpDoctor = clinicDoctors.find((doctor) => doctor.id === selectedDoctorId)
+      setAppointments((current) => isFollowUp ? sortAppointments([
+        ...current.filter((item) => item.id !== data.appointment.id),
+        {
+          ...reschedulingApt,
+          ...data.appointment,
+          patient: reschedulingApt.patient,
+          doctor: selectedFollowUpDoctor || null,
+          cancellation_request_status: null,
+          cancellation_request_reason: null,
+        },
+      ]) : sortAppointments(current.map((item) => (
         item.id === reschedulingApt.id ? {
           ...item,
           scheduled_at: data.appointment.scheduled_at,
@@ -335,6 +351,7 @@ export default function ClinicAppointments() {
       .from('appointments')
       .update({ status: 'completed' })
       .eq('id', id)
+      .eq('status', 'confirmed')
       .or('cancellation_request_status.is.null,cancellation_request_status.neq.pending')
       .select('*, patient:profiles(full_name), doctor:doctors(name), clinic:clinics(name)')
       .single()
@@ -573,7 +590,7 @@ export default function ClinicAppointments() {
                         onClick={() => void markAsDone(apt.id)}
                         className="bg-emerald-700 hover:bg-emerald-800"
                       >
-                        <CheckCircle className="mr-1 size-4" /> {updatingId === apt.id ? 'Updating' : 'Done'}
+                        <CheckCircle className="mr-1 size-4" /> {updatingId === apt.id ? 'Updating' : 'Complete'}
                       </Button>
                     )}
 
@@ -700,7 +717,7 @@ export default function ClinicAppointments() {
             <div className="space-y-5 pt-3">
               {reschedulingApt.status === 'completed' && (
                 <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-                  This reopens the same appointment as confirmed and removes its previous date from appointment history.
+                  This creates a separate confirmed follow-up. The completed appointment remains in history.
                 </p>
               )}
               {/* Select Doctor to Reassign */}

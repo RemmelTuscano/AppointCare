@@ -6,7 +6,7 @@ import { CalendarDays, Hash, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { APPOINTMENT_SESSIONS } from '@/lib/appointment-session'
-import { groupClinicDailyConfirmedAppointments } from '@/lib/clinic-appointment-filters'
+import { groupAppointmentsByServiceAndDoctor, groupClinicDailyConfirmedAppointments } from '@/lib/clinic-appointment-filters'
 import { formatDoctorName } from '@/lib/doctor-name'
 import { formatScheduleId } from '@/lib/schedule-id'
 import { createClient } from '@/lib/supabase/client'
@@ -17,7 +17,7 @@ type DailyAppointment = {
   scheduled_at: string
   service: string | null
   patient: { full_name: string | null } | null
-  doctor: { name: string | null } | null
+  doctor: { id: string; name: string | null } | null
 }
 
 export default function DailyAccommodation() {
@@ -110,13 +110,19 @@ export default function DailyAccommodation() {
               <CardContent className="space-y-3">
                 {groups[session.value].length === 0 ? (
                   <p className="py-4 text-sm text-muted-foreground">No confirmed appointments for this session.</p>
-                ) : groups[session.value].map((appointment) => (
-                  <div key={appointment.id} className="rounded-md border border-border bg-muted/40 p-4">
-                    <p className="flex items-center gap-1 text-xs font-semibold text-emerald-800"><Hash className="size-3" />{formatScheduleId(appointment.id)}</p>
-                    <p className="mt-2 font-semibold text-emerald-950">{appointment.patient?.full_name || 'Patient'}</p>
-                    <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><UserRound className="size-4" />{formatDoctorName(appointment.doctor?.name, 'Doctor not assigned')}</p>
-                    <p className="mt-1 text-sm text-muted-foreground">Service: {appointment.service || 'Not recorded'}</p>
-                  </div>
+                ) : groupAppointmentsByServiceAndDoctor(groups[session.value]).map((group) => (
+                  <section key={JSON.stringify([group.service, group.doctor?.id ?? null])} className="rounded-md border border-border p-4">
+                    <h3 className="font-semibold text-emerald-950">{group.service || 'Service not recorded'}</h3>
+                    <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><UserRound className="size-4" />{formatDoctorName(group.doctor?.name, 'Doctor not assigned')}</p>
+                    <ul className="mt-3 space-y-2">
+                      {group.appointments.map((appointment) => (
+                        <li key={appointment.id} className="rounded-md bg-muted/40 p-3">
+                          <p className="flex items-center gap-1 text-xs font-semibold text-emerald-800"><Hash className="size-3" />{formatScheduleId(appointment.id)}</p>
+                          <p className="mt-1 font-medium text-emerald-950">{appointment.patient?.full_name || 'Patient'}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
                 ))}
               </CardContent>
             </Card>

@@ -104,9 +104,12 @@ Bookings and rescheduling to an unavailable date are rejected.
 
 ## Clinic follow-up appointments
 
-Clinics can select **Follow-up** for a completed appointment in the Done tab. This reopens the
-same appointment as confirmed in a future session; it does not create a separate record,
-and its previous completed date is no longer shown in appointment history.
+After applying the doctor-calendar and appointment-session migrations below, apply
+`scripts/migrations/20261202010000_follow_up_appointments.sql` in the Supabase SQL
+Editor before deploying this workflow. Clinics can select **Follow-up** for a completed
+appointment in the Done tab. It creates a separate confirmed appointment with a new Schedule ID,
+linked to the completed visit, which remains in history. The doctor must offer the original
+service and be available on the selected date; the session capacity still applies.
 
 ## Appointment sessions
 
@@ -125,13 +128,14 @@ rescheduling close when the chosen session starts; appointment history includes 
 once it ends. The stored `scheduled_at` timestamp represents the session start, not an
 individual appointment time.
 
-Scheduling a follow-up from a completed appointment reuses its Schedule ID and reopens it
-as confirmed. Follow-up email and SMS identify the new session as a follow-up rather than
+Follow-up email and SMS identify the new session as a follow-up rather than
 a reschedule; an optional clinic note is included in both.
 
 The clinic **Daily Accommodation** navigation tab displays today’s confirmed appointments
-in separate morning and afternoon sections using Philippine time. It refreshes every minute;
+in separate morning and afternoon sections, grouped by service and doctor, using Philippine
+time. It refreshes every minute;
 pending, completed and cancelled appointments remain available on the appointments page.
+Clinic and patient dashboards show the four most recently created appointments above their statistics.
 
 Clinic and patient appointment lists display 10 loaded records per page after filtering;
 their history pages retrieve 10 records per page from the database. Main-list pagination

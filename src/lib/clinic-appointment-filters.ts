@@ -40,6 +40,20 @@ export function groupClinicDailyConfirmedAppointments<T extends ScheduledAppoint
   return grouped
 }
 
+export function groupAppointmentsByServiceAndDoctor<T extends {
+  service: string | null
+  doctor: { id: string; name: string | null } | null
+}>(appointments: T[]) {
+  const groups = new Map<string, { service: string | null; doctor: T['doctor']; appointments: T[] }>()
+  for (const appointment of appointments) {
+    const key = JSON.stringify([appointment.service, appointment.doctor?.id ?? null])
+    const group = groups.get(key)
+    if (group) group.appointments.push(appointment)
+    else groups.set(key, { service: appointment.service, doctor: appointment.doctor, appointments: [appointment] })
+  }
+  return [...groups.values()]
+}
+
 export function filterClinicAppointments<T extends FilterableAppointment>(
   appointments: T[],
   status: ClinicAppointmentStatusFilter,
