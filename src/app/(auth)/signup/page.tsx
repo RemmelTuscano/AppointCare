@@ -223,6 +223,7 @@ export default function SignupPage({ onSwitchToLogin }: { onSwitchToLogin?: () =
   const supabase = createClient()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [verificationEmail, setVerificationEmail] = useState<string | null>(null)
   const addressListId = useId()
 
   const handleSignup = async (e: React.FormEvent, role: 'patient' | 'clinic', formData: SignupFormData) => {
@@ -262,8 +263,9 @@ export default function SignupPage({ onSwitchToLogin }: { onSwitchToLogin?: () =
     }
 
     try {
-      const { error: signUpError } = await supabase.auth.signUp({
-        email: formData.email,
+      const email = formData.email.trim()
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email,
         password: formData.password,
         options: {
           data: {
@@ -282,7 +284,20 @@ export default function SignupPage({ onSwitchToLogin }: { onSwitchToLogin?: () =
         return
       }
 
-      router.push('/login?message=Check your email to confirm your account')
+      if (data.session) {
+        try {
+          const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
+          setError(signOutError
+            ? 'Email verification is not enabled, and the automatic sign-out failed. Contact support; your account may already be active.'
+            : 'Email verification is not enabled. Contact support; your account may already be active.')
+        } catch (signOutError) {
+          console.error('Could not sign out an automatically confirmed account:', signOutError)
+          setError('Email verification is not enabled, and the automatic sign-out failed. Contact support; your account may already be active.')
+        }
+        return
+      }
+
+      setVerificationEmail(email)
     } catch (signupError) {
       console.error('Signup request failed:', signupError)
       const message = signupError instanceof Error ? signupError.message : ''
@@ -304,31 +319,170 @@ export default function SignupPage({ onSwitchToLogin }: { onSwitchToLogin?: () =
 
       <Card className="border-0 shadow-2xl">
         <CardHeader className="text-center px-4 py-6 sm:px-6 sm:py-8">
-          <CardTitle className="text-xl sm:text-2xl">Create Account</CardTitle>
-          <CardDescription className="text-xs sm:text-sm">Join AppointCare today</CardDescription>
+          <CardTitle className="text-xl sm:text-2xl">{verificationEmail !== null ? 'Verify your email' : 'Create Account'}</CardTitle>
+          <CardDescription className="text-xs sm:text-sm">{verificationEmail !== null ? 'Enter your six-digit verification code' : 'Join AppointCare today'}</CardDescription>
         </CardHeader>
         <CardContent className="px-4 py-6 sm:px-6 sm:py-8">
-          <Tabs defaultValue="patient">
-            <TabsList className="mb-6 grid w-full grid-cols-2 h-10 text-xs sm:text-sm">
-              <TabsTrigger value="patient" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm">
-                <User className="h-3 w-3 sm:h-4 sm:w-4" /> <span>User</span>
-              </TabsTrigger>
-              <TabsTrigger value="clinic" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm">
-                <Stethoscope className="h-3 w-3 sm:h-4 sm:w-4" /> <span className="hidden sm:inline">Clinic</span><span className="sm:hidden">Clinic</span>
-              </TabsTrigger>
-            </TabsList>
+          {verificationEmail !== null ? (
+            <SignupVerification
+              initialEmail={verificationEmail}
+              onVerified={() => {
+                router.push('/login?message=Email%20verified.%20Please%20sign%20in.')
+                router.refresh()
+              }}
+              onBack={() => { setVerificationEmail(null); setError('') }}
+            />
+          ) : (
+            <>
+              <Tabs defaultValue="patient">
+                <TabsList className="mb-6 grid w-full grid-cols-2 h-10 text-xs sm:text-sm">
+                  <TabsTrigger value="patient" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm">
+                    <User className="h-3 w-3 sm:h-4 sm:w-4" /> <span>User</span>
+                  </TabsTrigger>
+                  <TabsTrigger value="clinic" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm">
+                    <Stethoscope className="h-3 w-3 sm:h-4 sm:w-4" /> <span className="hidden sm:inline">Clinic</span><span className="sm:hidden">Clinic</span>
+                  </TabsTrigger>
+                </TabsList>
 
-            <TabsContent value="patient">
-              <PatientSignupForm onSubmit={handleSignup} loading={loading} error={error} addressListId={addressListId} />
-            </TabsContent>
+                <TabsContent value="patient">
+                  <PatientSignupForm onSubmit={handleSignup} loading={loading} error={error} addressListId={addressListId} />
+                </TabsContent>
 
-            <TabsContent value="clinic">
-              <ClinicSignupForm onSubmit={handleSignup} loading={loading} error={error} addressListId={addressListId} />
-            </TabsContent>
-          </Tabs>
+                <TabsContent value="clinic">
+                  <ClinicSignupForm onSubmit={handleSignup} loading={loading} error={error} addressListId={addressListId} />
+                </TabsContent>
+              </Tabs>
+              <div className="mt-5 text-center text-xs sm:text-sm">
+                <button type="button" className="font-medium text-[#27684e] underline" onClick={() => setVerificationEmail('')}>
+                  Already have a verification code?
+                </button>
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+function SignupVerification({ initialEmail, onVerified, onBack }: {
+  initialEmail: string
+  onVerified: () => void
+  onBack: () => void
+}) {
+  const supabase = createClient()
+  const [email, setEmail] = useState(initialEmail)
+  const [code, setCode] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState(initialEmail
+    ? 'If this address can be verified, a code has been sent to your email.'
+    : '')
+  const [verified, setVerified] = useState(false)
+
+  const verify = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setError('')
+    setNotice('')
+    if (!supabase) {
+      setError('Supabase is not configured. Please contact support.')
+      return
+    }
+    if (!validateEmail(email.trim()) || !/^[0-9]{6}$/.test(code)) {
+      setError('Enter your signup email and the six-digit verification code.')
+      return
+    }
+    setLoading(true)
+    let verificationCompleted = false
+    try {
+      const { data, error: verificationError } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: code,
+        type: 'signup',
+      })
+      if (verificationError) {
+        setError(verificationError.message)
+        return
+      }
+      if (!data.session) {
+        setError('Verification did not complete. Please try again.')
+        return
+      }
+      verificationCompleted = true
+      setVerified(true)
+      const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
+      if (signOutError) {
+        setError('Your email is verified, but automatic sign-out failed. Continue to sign in.')
+        return
+      }
+      onVerified()
+    } catch (verificationError) {
+      console.error('Email verification failed:', verificationError)
+      setError(verificationCompleted
+        ? 'Your email is verified, but automatic sign-out failed. Continue to sign in.'
+        : 'Could not verify your email. Check your connection and try again.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const resend = async () => {
+    setError('')
+    setNotice('')
+    if (!supabase) {
+      setError('Supabase is not configured. Please contact support.')
+      return
+    }
+    if (!validateEmail(email.trim())) {
+      setError('Enter your signup email address to resend the code.')
+      return
+    }
+    setLoading(true)
+    try {
+      const { error: resendError } = await supabase.auth.resend({ type: 'signup', email: email.trim() })
+      if (resendError) {
+        setError(resendError.message)
+        return
+      }
+      setNotice('If this address can be verified, a new code has been sent. Check your inbox.')
+    } catch (resendError) {
+      console.error('Could not resend verification code:', resendError)
+      setError('Could not resend the code. Check your connection and try again.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <form onSubmit={verify} className="space-y-4">
+      {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-600 sm:text-sm">{error}</div>}
+      {notice && <p role="status" className="text-xs text-muted-foreground sm:text-sm">{notice}</p>}
+      {!verified && <>
+        <div className="space-y-2">
+          <Label htmlFor="verification-email">Signup email</Label>
+          <Input id="verification-email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="verification-code">Verification code</Label>
+          <Input
+            id="verification-code"
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]{6}"
+            maxLength={6}
+            value={code}
+            onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+            placeholder="000000"
+            required
+          />
+        </div>
+        <Button type="submit" className="w-full" disabled={loading}>{loading ? 'Please wait...' : 'Verify email'}</Button>
+        <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={() => { void resend() }}>Resend code</Button>
+        <Button type="button" variant="ghost" className="w-full" disabled={loading} onClick={onBack}>Back to signup</Button>
+      </>}
+      {verified && <Button type="button" className="w-full" onClick={onVerified}>Continue to sign in</Button>}
+    </form>
   )
 }
 

@@ -6,23 +6,30 @@ import { MessageCircle, X, Send, Bot, User, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import Link from 'next/link'
+import ReactMarkdown from 'react-markdown'
 
-const CLINIC_LINK = /\[([^\]\n]{1,80})\]\((\/patient\/clinics(?:\?clinic=[0-9a-f-]{36})?)\)/gi
+const CLINIC_LINK = /^\/patient\/clinics(?:\?clinic=[0-9a-f-]{36})?$/i
 
-function MessageContent({ content }: { content: string }) {
-  const parts: React.ReactNode[] = []
-  let last = 0
-  for (const match of content.matchAll(CLINIC_LINK)) {
-    if (match.index > last) parts.push(content.slice(last, match.index))
-    parts.push(
-      <Link key={match.index} href={match[2]} className="font-semibold text-[#27684e] underline underline-offset-2 hover:text-[#174c40]">
-        {match[1]}
-      </Link>
-    )
-    last = match.index + match[0].length
-  }
-  parts.push(content.slice(last))
-  return <span className="whitespace-pre-wrap">{parts}</span>
+export function MessageContent({ content }: { content: string }) {
+  const displayContent = content.replace(/\[([^\]\n]+)\]\([^)\n]*$/, '$1')
+
+  return (
+    <div className="break-words [&_p]:whitespace-pre-line [&_p+p]:mt-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:pl-1 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold">
+      <ReactMarkdown
+        skipHtml
+        components={{
+          a: ({ href, children }) => href && CLINIC_LINK.test(href) ? (
+            <Link href={href} className="font-semibold text-[#27684e] underline underline-offset-2 hover:text-[#174c40]">
+              {children}
+            </Link>
+          ) : <>{children}</>,
+          img: ({ alt }) => <>{alt}</>,
+        }}
+      >
+        {displayContent}
+      </ReactMarkdown>
+    </div>
+  )
 }
 
 interface Message {
@@ -51,8 +58,8 @@ export function AIAssistant() {
     scrollToBottom()
   }, [messages])
 
-  const sendMessage = async (suggestedMessage?: string) => {
-    const userMessage = (suggestedMessage ?? input).trim()
+  const sendMessage = async () => {
+    const userMessage = input.trim()
     if (!userMessage || loading) return
 
     setInput('')
@@ -189,7 +196,9 @@ export function AIAssistant() {
                         : 'rounded-bl-none border border-[#d8e8da] bg-white text-[#24483d] shadow-sm'
                     }`}
                   >
-                    <MessageContent content={msg.content} />
+                    {msg.role === 'assistant'
+                      ? <MessageContent content={msg.content} />
+                      : <span className="whitespace-pre-wrap break-words">{msg.content}</span>}
                   </div>
                   {msg.role === 'user' && (
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#d8e8da]">
@@ -215,28 +224,6 @@ export function AIAssistant() {
               <div ref={messagesEndRef} />
             </div>
 
-            <div className="flex gap-2 overflow-x-auto border-t border-[#d8e8da] bg-[#fafffa] px-4 pb-3 pt-2">
-              {[
-                ['Suggest a clinic', 'Suggest the best available clinic for me. Ask for my location, preferred specialty, and preferred timing if needed.'],
-                ['How to book', 'How do I book, reschedule, or cancel an appointment?'],
-                ['Sessions', 'What appointment sessions are available?'],
-                ['What to bring', 'What documents should I bring to my visit?'],
-                ['Running late', 'What should I do if I am running late for my appointment?'],
-                ['Fees & payment', 'How much is a consultation and what payment methods are accepted?'],
-                ['Reminders', 'How do I get appointment reminders and notifications?'],
-              ].map(([label, prompt]) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => { void sendMessage(prompt) }}
-                  disabled={loading}
-                  className="shrink-0 rounded-full border border-[#9dccaa] bg-[#eaf5e9] px-3 py-1.5 text-xs font-medium text-[#27684e] transition hover:bg-[#dff0df] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
             {/* Input */}
             <div className="border-t border-[#d8e8da] bg-[#eaf5e9] p-4">
               <div className="flex gap-2">
@@ -256,7 +243,6 @@ export function AIAssistant() {
                   <Send className="w-4 h-4" />
                 </Button>
               </div>
-              <p className="mt-2 text-[11px] leading-snug text-[#4b6b58]">Messages are sent to Gemini. Do not share medical records, identifying details, passwords, codes, or payment information. For guidance only, not medical advice. In an emergency, call your local emergency number.</p>
             </div>
           </motion.div>
         )}

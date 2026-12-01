@@ -233,11 +233,13 @@ export default function PatientClinics() {
 
   return (
     <div className="space-y-7">
-      <header>
-        <p className="text-[10px] font-bold uppercase text-primary sm:text-xs">Book your next visit</p>
-        <h1 className="mt-1 font-heading text-2xl font-medium text-foreground sm:text-3xl md:text-4xl">Find a clinic</h1>
-        <p className="mt-2 text-xs text-muted-foreground sm:text-sm">Choose a verified clinic and request an appointment with an available doctor.</p>
-      </header>
+      {!selectedClinic && (
+        <header>
+          <p className="text-[10px] font-bold uppercase text-primary sm:text-xs">Book your next visit</p>
+          <h1 className="mt-1 font-heading text-2xl font-medium text-foreground sm:text-3xl md:text-4xl">Find a clinic</h1>
+          <p className="mt-2 text-xs text-muted-foreground sm:text-sm">Choose a verified clinic and request an appointment with an available doctor.</p>
+        </header>
+      )}
 
       {message && (
         <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">

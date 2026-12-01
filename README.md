@@ -63,6 +63,26 @@ Do not grant administrator access automatically based on `profiles.role` or user
 
 ## Clinic registration
 
+### Email verification for manual signup
+
+Patient and clinic email/password registrations use Supabase's six-digit signup code.
+Before deploying, enable **Confirm email** in Supabase Authentication's Email provider
+settings and configure the **Confirm signup** email template to include `{{ .Token }}`
+as the verification code. Ensure the project's email OTP length is six digits and its
+SMTP provider can deliver authentication emails. For example:
+
+```html
+<h2>Verify your AppointCare account</h2>
+<p>Enter this verification code in AppointCare: <strong>{{ .Token }}</strong></p>
+<p>If you did not sign up, you can ignore this email.</p>
+```
+
+Supabase controls code expiry and resend rate limits. Users who leave the signup screen
+can return to it and choose **Already have a verification code?** to verify or resend.
+Email confirmation must be enabled in Supabase itself: the app cannot enforce it if
+the provider automatically confirms new accounts. Test delivery and verification in each
+environment. Google sign-in and existing accounts are unchanged.
+
 Apply `scripts/migrations/20261202020000_clinic_types.sql` in the Supabase SQL Editor
 for each environment before deploying the clinic-type dropdown. Apply it after
 `scripts/migrations/20261119000000_fix_signup_profile_details.sql`, which also defines

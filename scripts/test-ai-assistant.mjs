@@ -4,11 +4,15 @@ import path from 'node:path'
 import test from 'node:test'
 import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
+import React from 'react'
+import * as jsxRuntime from 'react/jsx-runtime'
+import { renderToStaticMarkup } from 'react-dom/server'
+import ReactMarkdown from 'react-markdown'
 import ts from 'typescript'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 
-function fixture(directory, directoryError = null) {
+function fixture(directory, directoryError = null, chunks = ['Assistant response']) {
   const captured = {}
   class GoogleGenerativeAI {
     getGenerativeModel(options) {
@@ -19,7 +23,7 @@ function fixture(directory, directoryError = null) {
           return {
             async sendMessageStream(message) {
               captured.message = message
-              return { stream: (async function* () { yield { text: () => 'Assistant response' } })() }
+              return { stream: (async function* () { for (const chunk of chunks) yield { text: () => chunk } })() }
             },
           }
         },
@@ -94,4 +98,89 @@ test('preserves conversation history when sending the latest message with direct
     { role: 'model', parts: [{ text: 'There are two sessions.' }] },
   ])
   assert.equal(JSON.parse(captured.message).userMessage, 'What about the afternoon?')
+})
+
+test('repairs streamed partial clinic links using a unique matching clinic', async () => {
+  const id = 'a2dc7180-1234-1234-1234-123456789abc'
+  const { POST } = fixture([{ id, name: 'AppointCare', doctors: [] }], null, [
+    'Options:\n* [Appoint', 'Care](/patient/clinics?clinic=a2dc718',
+  ])
+  const response = await POST({ json: async () => ({ message: 'Find a clinic', history: [] }) })
+  const text = await response.text()
+  assert.equal(text, `Options:\n* [AppointCare](/patient/clinics?clinic=${id})`)
+  assert.match(renderMessage(text), new RegExp(`<a href="/patient/clinics\\?clinic=${id}"[^>]*>AppointCare</a>`))
+})
+
+test('uses a directory link instead of guessing when a partial clinic link cannot be resolved', async () => {
+  const clinics = [
+    { id: 'a2dc7180-1234-1234-1234-123456789abc', name: 'AppointCare', doctors: [] },
+    { id: 'a2dc7181-1234-1234-1234-123456789abc', name: 'Another Clinic', doctors: [] },
+  ]
+  for (const link of [
+    '[AppointCare](/patient/clinics?clinic=a2dc718',
+    '[Unknown clinic](/patient/clinics?clinic=a2dc7180)',
+    '[AppointCare](/patient/clinics?clinic=123)',
+  ]) {
+    const { POST } = fixture(clinics, null, [link])
+    const response = await POST({ json: async () => ({ message: 'Find a clinic', history: [] }) })
+    const text = await response.text()
+    assert.match(text, /^[^\n]+ \(\[Clinic directory\]\(\/patient\/clinics\)\)$/)
+    assert.match(renderMessage(text), /<a href="\/patient\/clinics"[^>]*>Clinic directory<\/a>/)
+  }
+})
+
+test('preserves complete streamed clinic links and other text', async () => {
+  const id = 'a2dc7180-1234-1234-1234-123456789abc'
+  const text = `Visit [AppointCare](/patient/clinics?clinic=${id}) or [Clinic directory](/patient/clinics).`
+  const { POST } = fixture([{ id, name: 'AppointCare', doctors: [] }], null, Array.from(text))
+  const response = await POST({ json: async () => ({ message: 'Find a clinic', history: [] }) })
+  assert.equal(await response.text(), text)
+})
+
+test('repairs partial links even when every character arrives in a separate chunk', async () => {
+  const id = 'a2dc7180-1234-1234-1234-123456789abc'
+  const { POST } = fixture([{ id, name: 'AppointCare', doctors: [] }], null,
+    Array.from('* [AppointCare](/patient/clinics?clinic=a2dc718'))
+  const response = await POST({ json: async () => ({ message: 'Find a clinic', history: [] }) })
+  assert.equal(await response.text(), `* [AppointCare](/patient/clinics?clinic=${id})`)
+})
+
+function renderMessage(content) {
+  const source = fs.readFileSync(path.join(root, 'src', 'components', 'ui', 'ai-assistant.tsx'), 'utf8')
+  const output = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText
+  const loadedModule = { exports: {} }
+  vm.runInNewContext(output, {
+    module: loadedModule, exports: loadedModule.exports,
+    require(name) {
+      if (name === 'react') return React
+      if (name === 'react/jsx-runtime') return jsxRuntime
+      if (name === 'react-markdown') return { default: ReactMarkdown }
+      if (name === 'next/link') return { default: ({ href, children, className }) => React.createElement('a', { href, className }, children) }
+      return {}
+    },
+  })
+  return renderToStaticMarkup(React.createElement(loadedModule.exports.MessageContent, { content }))
+}
+
+test('formats assistant lists and emphasis and links valid clinics', () => {
+  const id = 'a2dc7180-1234-1234-1234-123456789abc'
+  const html = renderMessage(`**Options**\n\n* [AppointCare](/patient/clinics?clinic=${id})\n* [Clinic directory](/patient/clinics)`)
+  assert.match(html, /<strong>Options<\/strong>/)
+  assert.match(html, /<ul[^>]*>/)
+  assert.match(html, new RegExp(`<a href="/patient/clinics\\?clinic=${id}"[^>]*>AppointCare</a>`))
+  assert.match(html, /<a href="\/patient\/clinics"[^>]*>Clinic directory<\/a>/)
+})
+
+test('shows an incomplete streamed clinic link as text without exposing its URL', () => {
+  const html = renderMessage('* [AppointCare](/patient/clinics?clinic=a2dc718')
+  assert.match(html, /<li[^>]*>AppointCare<\/li>/)
+  assert.doesNotMatch(html, /\/patient\/clinics|<a /)
+})
+
+test('does not navigate to unapproved links or load remote images', () => {
+  const html = renderMessage('[External](https://example.test) [Incomplete](/patient/clinics?clinic=123) ![Image](https://example.test/image.png)')
+  assert.match(html, /External Incomplete Image/)
+  assert.doesNotMatch(html, /<a |<img |example\.test/)
 })

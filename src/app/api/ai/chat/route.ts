@@ -76,6 +76,23 @@ function normalizeHistory(history: unknown) {
   }, [])
 }
 
+function repairClinicLinks(text: string, clinics: ClinicContext[]) {
+  return text.replace(
+    /\[([^\]\n]+)\]\(\/patient\/clinics\?clinic=([^)\n]*)(\)|(?=\n|$))/gi,
+    (_match, label: string, prefix: string) => {
+      const matches = prefix && /^[0-9a-f-]+$/i.test(prefix)
+        ? clinics.filter((clinic) => clinic.id.toLowerCase().startsWith(prefix.toLowerCase()))
+        : []
+      const clinic = matches.length === 1 && matches[0].name.trim().toLowerCase() === label.trim().toLowerCase()
+        ? matches[0]
+        : null
+      return clinic
+        ? `[${label}](/patient/clinics?clinic=${clinic.id})`
+        : `${label} ([Clinic directory](/patient/clinics))`
+    }
+  )
+}
+
 export async function POST(req: Request) {
   try {
     const { message, history } = await req.json()
@@ -168,10 +185,16 @@ export async function POST(req: Request) {
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         try {
+          let pending = ''
           for await (const chunk of result.stream) {
-            const text = chunk.text()
-            if (text) controller.enqueue(encoder.encode(text))
+            pending += chunk.text()
+            const partialLink = pending.match(/\[[^\]\n]*(?:\](?:\([^)\n]*)?)?$/)
+            const readyLength = partialLink?.index ?? pending.length
+            const ready = pending.slice(0, readyLength)
+            pending = pending.slice(readyLength)
+            if (ready) controller.enqueue(encoder.encode(repairClinicLinks(ready, clinicContext)))
           }
+          if (pending) controller.enqueue(encoder.encode(repairClinicLinks(pending, clinicContext)))
           controller.close()
         } catch (error) {
           console.error('AI Chat Stream Error:', error)
