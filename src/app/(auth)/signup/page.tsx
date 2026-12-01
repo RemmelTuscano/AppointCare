@@ -311,7 +311,7 @@ export default function SignupPage({ onSwitchToLogin }: { onSwitchToLogin?: () =
           <Tabs defaultValue="patient">
             <TabsList className="mb-6 grid w-full grid-cols-2 h-10 text-xs sm:text-sm">
               <TabsTrigger value="patient" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm">
-                <User className="h-3 w-3 sm:h-4 sm:w-4" /> <span className="hidden sm:inline">Patient</span><span className="sm:hidden">Patient</span>
+                <User className="h-3 w-3 sm:h-4 sm:w-4" /> <span>User</span>
               </TabsTrigger>
               <TabsTrigger value="clinic" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm">
                 <Stethoscope className="h-3 w-3 sm:h-4 sm:w-4" /> <span className="hidden sm:inline">Clinic</span><span className="sm:hidden">Clinic</span>

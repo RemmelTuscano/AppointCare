@@ -4,6 +4,7 @@ import { useEffect, useState, type Dispatch, type FormEvent, type SetStateAction
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { getSiteUrl } from '@/lib/utils'
+import { accountRoleLabel } from '@/lib/account-role-label'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -73,7 +74,8 @@ export default function LoginPage({ onSwitchToSignup }: { onSwitchToSignup?: () 
 
         if (userRole !== role) {
           await supabase.auth.signOut()
-          setError(`This account is registered as a ${userRole}. Please use the ${userRole} sign-in tab.`)
+          const roleLabel = accountRoleLabel(userRole)
+          setError(`This account uses the ${roleLabel} account type. Please use the ${roleLabel} sign-in option.`)
           setLoading(false)
           return
         }
@@ -180,7 +182,7 @@ function LoginForm({ role, onRoleChange, email, setEmail, password, setPassword,
             onChange={(event) => onRoleChange(event.target.value as LoginRole)}
             className="flex h-10 w-full appearance-none rounded-md border border-[#c8dfca] bg-white px-3 py-2 text-xs sm:text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f9a6d] focus-visible:ring-offset-2"
           >
-            <option value="patient">Patient</option>
+            <option value="patient">User</option>
             <option value="clinic">Clinic</option>
             <option value="admin">Administrator</option>
           </select>

@@ -163,7 +163,11 @@ The clinic **Daily Accommodation** navigation tab displays today’s confirmed a
 in separate morning and afternoon sections, grouped by service and doctor, using Philippine
 time. It refreshes every minute;
 pending, completed and cancelled appointments remain available on the appointments page.
-Clinic and patient dashboards show the four most recently created appointments above their statistics.
+Clinic and user dashboards show the four most recently created appointments. On the clinic dashboard,
+recent appointments appear below today's confirmed appointments; on the user dashboard, they appear
+above the statistics.
+The user-facing account label is **User**; the existing `patient` role and routes remain
+unchanged internally for compatibility. Appointment participants may still be called patients.
 
 Clinic dashboard insights show services selected at that clinic. Admin insights show services
 and clinics across the platform. Counts include every appointment status, including cancelled

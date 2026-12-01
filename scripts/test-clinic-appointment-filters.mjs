@@ -135,3 +135,35 @@ test('daily accommodation renders separate session sections and hides unconfirme
   assert.doesNotMatch(html, /Pending Patient/)
   assert.match(html, /href="\/clinic\/appointments"/)
 })
+
+test('clinic dashboard places recent appointments immediately after today’s confirmed appointments', () => {
+  const rows = [{
+    id: 'aaaabbbb', status: 'confirmed', scheduled_at: new Date().toISOString(),
+    created_at: new Date().toISOString(), patient: { full_name: 'Example Patient' }, doctor: { name: 'Lee' },
+    service: 'Checkup', notes: null,
+  }]
+  const states = [rows, { total: 1, pending: 0, confirmed: 1 }]
+  let stateIndex = 0
+  const wrapper = (tag) => function Wrapper({ children, ...props }) {
+    return React.createElement(tag, props, children)
+  }
+  const page = load('src/components/ui/dashboard/clinic/dashboard/dashboard/page.tsx', {
+    react: { useState: () => [states[stateIndex++], () => {}], useEffect: () => {} },
+    'react/jsx-runtime': createRequire(import.meta.url)('react/jsx-runtime'),
+    'lucide-react': { Calendar: () => null, CheckCircle: () => null, Clock: () => null, Hash: () => null, UserRound: () => null },
+    '@/components/ui/card': { Card: wrapper('section'), CardHeader: wrapper('header'), CardContent: wrapper('div'), CardTitle: wrapper('h2') },
+    '@/components/ui/dashboard/popularity-charts': { PopularityCharts: () => null },
+    '@/lib/appointment-session': sessions,
+    '@/lib/clinic-appointment-filters': filters,
+    '@/lib/doctor-name': load('src/lib/doctor-name.ts'),
+    '@/lib/schedule-id': scheduleId,
+    '@/lib/supabase/client': { createClient: () => null },
+  })
+  const html = renderToStaticMarkup(React.createElement(page.default))
+  const sections = html.match(/<section[\s\S]*?<\/section>/g)
+  const dailyIndex = sections.findIndex(section => section.includes('Today&#x27;s confirmed appointments'))
+  assert.ok(dailyIndex >= 0)
+  assert.match(sections[dailyIndex], /Example Patient/)
+  assert.match(sections[dailyIndex + 1], /Recent appointments/)
+  assert.match(sections[dailyIndex + 1], /Example Patient/)
+})

@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button'
 import { BrandMark } from '@/components/ui/brand-mark'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
+import { accountRoleLabel } from '@/lib/account-role-label'
 
 interface SidebarProps {
   role: 'admin' | 'clinic' | 'patient'
@@ -76,7 +77,7 @@ export function Sidebar({ role, userName }: SidebarProps) {
             <BrandMark className="size-10 shrink-0 rounded-[27%] shadow-sm ring-1 ring-white/20" />
             <span>
               <span className="block font-heading text-xl font-semibold text-white">AppointCare</span>
-              <span className="mt-0.5 block text-[11px] font-bold uppercase text-sidebar-foreground/55">{activeRole} workspace</span>
+              <span className="mt-0.5 block text-[11px] font-bold uppercase text-sidebar-foreground/55">{accountRoleLabel(activeRole)} workspace</span>
             </span>
           </Link>
         </div>
@@ -108,7 +109,7 @@ export function Sidebar({ role, userName }: SidebarProps) {
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sidebar-accent text-sm font-bold text-sidebar-accent-foreground">{userName.charAt(0).toUpperCase()}</span>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-white">{userName}</p>
-              <p className="text-xs capitalize text-sidebar-foreground/55">{activeRole}</p>
+              <p className="text-xs capitalize text-sidebar-foreground/55">{accountRoleLabel(activeRole)}</p>
             </div>
           </div>
           <Button 

@@ -15,7 +15,7 @@ const features = [
   {
     icon: CalendarDays,
     title: 'One calm calendar',
-    description: 'See availability, bookings, and follow-ups in one clear view that works for patients and clinics.',
+    description: 'See availability, bookings, and follow-ups in one clear view that works for users and clinics.',
   },
   {
     icon: BellRing,
@@ -25,7 +25,7 @@ const features = [
   {
     icon: ShieldCheck,
     title: 'Care with confidence',
-    description: 'Role-based spaces give patients and care teams the information they need, and no more.',
+    description: 'Role-based spaces give users and care teams the information they need, and no more.',
   },
 ]
 
@@ -72,7 +72,7 @@ export default function Page() {
                   </a>
                 </div>
                 <div className="mt-6 sm:mt-10 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:gap-x-6 sm:gap-y-3 text-xs sm:text-sm text-white/75">
-                  <span className="flex items-center gap-2"><Check className="h-3 w-3 sm:h-4 sm:w-4 text-[#e8cf82] shrink-0" /> For patients and clinics</span>
+                  <span className="flex items-center gap-2"><Check className="h-3 w-3 sm:h-4 sm:w-4 text-[#e8cf82] shrink-0" /> For users and clinics</span>
                   <span className="flex items-center gap-2"><Check className="h-3 w-3 sm:h-4 sm:w-4 text-[#e8cf82] shrink-0" /> Designed around real schedules</span>
                 </div>
               </div>

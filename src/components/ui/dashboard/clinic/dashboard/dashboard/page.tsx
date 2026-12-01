@@ -77,20 +77,6 @@ export default function ClinicDashboard() {
         <p className="mt-2 text-xs sm:text-sm text-muted-foreground">Keep track of patient appointments and care requests in one place.</p>
       </header>
 
-      <Card className="overflow-hidden">
-        <CardHeader className="px-4 sm:px-6 py-4 sm:py-5">
-          <CardTitle className="font-heading text-base sm:text-lg text-foreground">Recent appointments</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 px-4 sm:px-6 py-4 sm:py-5">
-          {recentAppointments.length === 0 ? <p className="text-sm text-muted-foreground">No appointments found.</p> : recentAppointments.map((appointment) => (
-            <div key={appointment.id} className="rounded-md border border-border/80 bg-muted/45 p-3">
-              <p className="font-semibold text-emerald-950">{appointment.patient?.full_name || 'Patient'} · {formatScheduleId(appointment.id)}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{formatAppointmentSession(appointment.scheduled_at)} · {appointment.status}</p>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-
       <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-3">
         <StatCard title="Total appointments" value={stats.total} icon={Calendar} color="blue" />
         <StatCard title="Pending" value={stats.pending} icon={Clock} color="yellow" />
@@ -127,6 +113,20 @@ export default function ClinicDashboard() {
               </div>
             ))
           )}
+        </CardContent>
+      </Card>
+
+      <Card className="overflow-hidden">
+        <CardHeader className="px-4 sm:px-6 py-4 sm:py-5">
+          <CardTitle className="font-heading text-base sm:text-lg text-foreground">Recent appointments</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 px-4 sm:px-6 py-4 sm:py-5">
+          {recentAppointments.length === 0 ? <p className="text-sm text-muted-foreground">No appointments found.</p> : recentAppointments.map((appointment) => (
+            <div key={appointment.id} className="rounded-md border border-border/80 bg-muted/45 p-3">
+              <p className="font-semibold text-emerald-950">{appointment.patient?.full_name || 'Patient'} · {formatScheduleId(appointment.id)}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{formatAppointmentSession(appointment.scheduled_at)} · {appointment.status}</p>
+            </div>
+          ))}
         </CardContent>
       </Card>
     </div>

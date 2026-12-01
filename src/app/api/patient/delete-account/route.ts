@@ -10,7 +10,7 @@ export async function DELETE() {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { data: profile } = await supabase.from('profiles').select('role').eq('id', user.id).single()
-  if (profile?.role !== 'patient') return NextResponse.json({ error: 'Only patient accounts can be deleted here' }, { status: 403 })
+  if (profile?.role !== 'patient') return NextResponse.json({ error: 'Only user accounts can be deleted here' }, { status: 403 })
 
   const admin = createAdminClient()
   if (!admin) return NextResponse.json({ error: 'Account deletion is not configured' }, { status: 500 })

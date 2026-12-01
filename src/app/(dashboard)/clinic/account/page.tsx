@@ -178,7 +178,7 @@ const { data, error } = await supabase
       <div>
         <p className="text-sm font-medium text-emerald-700">Clinic profile</p>
         <h1 className="mt-1 text-3xl font-bold tracking-tight text-emerald-950">Account & settings</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Manage the clinic information patients see when choosing where to book.</p>
+        <p className="mt-2 text-sm text-muted-foreground">Manage the clinic information users see when choosing where to book.</p>
       </div>
 
       {message && <div className={`rounded-md border px-4 py-3 text-sm ${message === 'Clinic details saved.' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>{message}</div>}
@@ -188,7 +188,7 @@ const { data, error } = await supabase
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-emerald-950"><Building2 className="size-5 text-emerald-700" />Clinic information</CardTitle>
-            <CardDescription>Details displayed in the patient clinic directory.</CardDescription>
+            <CardDescription>Details displayed in the clinic directory.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {clinic ? <>
