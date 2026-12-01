@@ -1,4 +1,6 @@
 import { formatScheduleId } from '@/lib/schedule-id'
+import { clinicDateKey } from '@/lib/doctor-calendar'
+import { sessionForDate } from '@/lib/appointment-session'
 
 export type ClinicAppointmentStatusFilter = 'all' | 'pending' | 'confirmed' | 'completed' | 'cancelled'
 
@@ -19,19 +21,23 @@ export function getClinicDailyConfirmedAppointments<T extends ScheduledAppointme
   appointments: T[],
   day: Date,
 ): T[] {
-  const dayStart = new Date(day)
-  dayStart.setHours(0, 0, 0, 0)
-  const nextDay = new Date(dayStart)
-  nextDay.setDate(nextDay.getDate() + 1)
-
   return appointments
     .filter((appointment) => {
-      const scheduledAt = new Date(appointment.scheduled_at).getTime()
       return appointment.status === 'confirmed'
-        && scheduledAt >= dayStart.getTime()
-        && scheduledAt < nextDay.getTime()
+        && clinicDateKey(new Date(appointment.scheduled_at)) === clinicDateKey(day)
     })
     .sort((first, second) => new Date(first.scheduled_at).getTime() - new Date(second.scheduled_at).getTime())
+}
+
+export function groupClinicDailyConfirmedAppointments<T extends ScheduledAppointment>(
+  appointments: T[],
+  day: Date,
+): { morning: T[]; afternoon: T[] } {
+  const grouped: { morning: T[]; afternoon: T[] } = { morning: [], afternoon: [] }
+  for (const appointment of getClinicDailyConfirmedAppointments(appointments, day)) {
+    grouped[sessionForDate(new Date(appointment.scheduled_at))].push(appointment)
+  }
+  return grouped
 }
 
 export function filterClinicAppointments<T extends FilterableAppointment>(
@@ -43,7 +49,7 @@ export function filterClinicAppointments<T extends FilterableAppointment>(
   const query = search.toLowerCase().trim()
   return appointments.filter((appointment) => {
     if (status !== 'all' && appointment.status !== status) return false
-    if (day && new Date(appointment.scheduled_at).getDate() !== Number(day)) return false
+    if (day && Number(clinicDateKey(new Date(appointment.scheduled_at)).slice(-2)) !== Number(day)) return false
     if (!query) return true
     return [
       formatScheduleId(appointment.id),

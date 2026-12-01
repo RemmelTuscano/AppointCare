@@ -25,6 +25,11 @@ function load(relativePath, mocks, env, fetchMock) {
     require(name) {
       if (name in mocks) return mocks[name]
       if (name === 'date-fns') return nodeRequire(name)
+      if (name === './appointment-session') {
+        return load('src/lib/appointment-session.ts', {
+          './doctor-calendar': load('src/lib/doctor-calendar.ts', {}, env),
+        }, env)
+      }
       throw new Error(`Unexpected import: ${name}`)
     },
   })
@@ -160,6 +165,18 @@ test('doctor names appear with one title in every email and SMS template', () =>
   for (const type of types) {
     assert.doesNotMatch(sms.generateSmsMessage({ ...smsParams, type, doctorName: null }), /Dr\. (?:Assigned|Doctor)/)
   }
+})
+
+test('email and SMS describe the appointment session rather than a specific time', () => {
+  const email = load('src/lib/email-templates.ts', { './doctor-name': doctorName, './schedule-id': { formatScheduleId: (id) => id } }, {})
+  const sms = load('src/lib/sms.ts', { './doctor-name': doctorName }, {})
+  const props = { ...smsParams, scheduledAt: '2099-12-01T05:00:00Z' }
+  const html = email.getConfirmationEmailHtml(props)
+  const message = sms.generateSmsMessage(props)
+  assert.match(html, /Afternoon session/)
+  assert.match(message, /Afternoon session/)
+  assert.doesNotMatch(html, /arrive 10-15 minutes prior/i)
+  assert.doesNotMatch(message, /arrive 10 min early/i)
 })
 
 test('in-app appointment notifications also use one doctor title', async () => {

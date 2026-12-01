@@ -3,14 +3,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import vm from 'node:vm'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 function load(relativePath, mocks = {}) {
   const source = fs.readFileSync(path.join(root, relativePath), 'utf8')
   const output = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText
   const loadedModule = { exports: {} }
   vm.runInNewContext(output, {
@@ -24,7 +27,32 @@ function load(relativePath, mocks = {}) {
 }
 
 const scheduleId = load('src/lib/schedule-id.ts')
-const { filterClinicAppointments, getClinicDailyConfirmedAppointments } = load('src/lib/clinic-appointment-filters.ts', { '@/lib/schedule-id': scheduleId })
+const calendar = load('src/lib/doctor-calendar.ts')
+const sessions = load('src/lib/appointment-session.ts', { './doctor-calendar': calendar })
+const filters = load('src/lib/clinic-appointment-filters.ts', {
+  '@/lib/schedule-id': scheduleId,
+  '@/lib/doctor-calendar': calendar,
+  '@/lib/appointment-session': sessions,
+})
+const { filterClinicAppointments, getClinicDailyConfirmedAppointments, groupClinicDailyConfirmedAppointments } = filters
+
+test('daily accommodation groups only confirmed appointments on the Manila date', () => {
+  const rows = [
+    { id: 'morning', status: 'confirmed', scheduled_at: '2026-01-08T00:00:00Z' },
+    { id: 'afternoon', status: 'confirmed', scheduled_at: '2026-01-08T05:00:00Z' },
+    { id: 'pending', status: 'pending', scheduled_at: '2026-01-08T00:00:00Z' },
+    { id: 'cancelled', status: 'cancelled', scheduled_at: '2026-01-08T05:00:00Z' },
+    { id: 'completed', status: 'completed', scheduled_at: '2026-01-08T00:00:00Z' },
+    { id: 'previous-day', status: 'confirmed', scheduled_at: '2026-01-07T15:59:00Z' },
+    { id: 'next-day', status: 'confirmed', scheduled_at: '2026-01-08T16:00:00Z' },
+  ]
+  const result = groupClinicDailyConfirmedAppointments(rows, new Date('2026-01-07T16:01:00Z'))
+  assert.deepEqual(ids(result.morning), ['morning'])
+  assert.deepEqual(ids(result.afternoon), ['afternoon'])
+  const empty = groupClinicDailyConfirmedAppointments(rows, new Date('2026-01-10T05:00:00Z'))
+  assert.deepEqual(ids(empty.morning), [])
+  assert.deepEqual(ids(empty.afternoon), [])
+})
 const appointments = [
   { id: 'aaaabbbb', status: 'pending', scheduled_at: '2026-01-08T09:00:00', patient: { full_name: 'Alex', email: 'alex@example.test' }, doctor: { name: 'Lee' } },
   { id: 'ccccdddd', status: 'confirmed', scheduled_at: '2026-01-08T10:00:00', patient: { full_name: 'Sam', email: null }, doctor: null },
@@ -59,4 +87,39 @@ test('daily clinic schedule includes only confirmed appointments on that date in
     ids(getClinicDailyConfirmedAppointments(dailyAppointments, new Date('2026-01-08T12:00:00'))),
     ['early', 'late'],
   )
+})
+
+test('daily accommodation renders separate session sections and hides unconfirmed appointments', () => {
+  const rows = [
+    { id: 'm', status: 'confirmed', scheduled_at: '2026-01-08T00:00:00Z', patient: { full_name: 'Morning Patient' }, doctor: { name: 'Santos' }, service: 'Checkup' },
+    { id: 'a', status: 'confirmed', scheduled_at: '2026-01-08T05:00:00Z', patient: { full_name: 'Afternoon Patient' }, doctor: null, service: null },
+    { id: 'p', status: 'pending', scheduled_at: '2026-01-08T00:00:00Z', patient: { full_name: 'Pending Patient' }, doctor: null, service: null },
+  ]
+  const states = [rows, new Date('2026-01-08T08:00:00Z'), false, null, 0]
+  let stateIndex = 0
+  const wrapper = (tag) => function Wrapper({ children, ...props }) {
+    return React.createElement(tag, props, children)
+  }
+  const page = load('src/components/ui/dashboard/clinic/daily-accommodation/page.tsx', {
+    react: { useState: () => [states[stateIndex++], () => {}], useEffect: () => {} },
+    'react/jsx-runtime': createRequire(import.meta.url)('react/jsx-runtime'),
+    'next/link': { default: ({ children, href }) => React.createElement('a', { href }, children) },
+    'lucide-react': { CalendarDays: () => null, Hash: () => null, UserRound: () => null },
+    '@/components/ui/button': { Button: ({ children }) => children },
+    '@/components/ui/card': { Card: wrapper('section'), CardHeader: wrapper('header'), CardContent: wrapper('div'), CardTitle: wrapper('h2') },
+    '@/lib/appointment-session': sessions,
+    '@/lib/clinic-appointment-filters': filters,
+    '@/lib/doctor-name': load('src/lib/doctor-name.ts'),
+    '@/lib/schedule-id': scheduleId,
+    '@/lib/supabase/client': { createClient: () => null },
+  })
+  const html = renderToStaticMarkup(React.createElement(page.default))
+  const sections = html.match(/<section[\s\S]*?<\/section>/g)
+  assert.equal(sections.length, 2)
+  assert.match(sections[0], /Morning session/)
+  assert.match(sections[0], /Morning Patient/)
+  assert.match(sections[1], /Afternoon session/)
+  assert.match(sections[1], /Afternoon Patient/)
+  assert.doesNotMatch(html, /Pending Patient/)
+  assert.match(html, /href="\/clinic\/appointments"/)
 })

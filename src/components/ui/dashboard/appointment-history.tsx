@@ -37,7 +37,7 @@ export async function AppointmentHistory({ role, page: pageParam }: {
       <header className="space-y-2">
         <p className="text-sm font-medium text-emerald-700">Your care schedule</p>
         <h1 className="flex items-center gap-2 text-3xl font-bold text-emerald-950"><History className="size-7" />Appointment history</h1>
-        <p className="text-sm text-muted-foreground">Appointments whose scheduled time has passed, including all statuses.</p>
+        <p className="text-sm text-muted-foreground">Appointments whose session has ended, including all statuses.</p>
         <Button asChild variant="outline"><Link href={`/${role}/appointments`}>Back to appointments</Link></Button>
       </header>
 

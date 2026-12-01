@@ -28,7 +28,8 @@ import {
 import { formatScheduleId } from '@/lib/schedule-id'
 import { describeNotificationStatus, notificationsAccepted } from '@/lib/notification-status'
 import { filterClinicAppointments, type ClinicAppointmentStatusFilter } from '@/lib/clinic-appointment-filters'
-import { calendarDateKey, clinicDateKey, formatClinicDateTime } from '@/lib/doctor-calendar'
+import { calendarDateKey, clinicDateKey } from '@/lib/doctor-calendar'
+import { APPOINTMENT_SESSIONS, formatAppointmentSession, sessionForDate, sessionStart, type AppointmentSession } from '@/lib/appointment-session'
 
 type ClinicAppointment = {
   id: string
@@ -54,16 +55,6 @@ type AvailableDoctor = {
   doctor_unavailable_dates: { unavailable_date: string }[]
 }
 
-const TIME_SLOTS = [
-  '09:00 AM',
-  '10:00 AM',
-  '11:00 AM',
-  '01:30 PM',
-  '02:30 PM',
-  '03:30 PM',
-  '04:30 PM',
-]
-
 const STATUS_TABS: { value: ClinicAppointmentStatusFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'pending', label: 'Pending' },
@@ -78,15 +69,6 @@ function sortAppointments(appointments: ClinicAppointment[]) {
     if (first.status !== 'pending' && second.status === 'pending') return 1
     return new Date(second.scheduled_at).getTime() - new Date(first.scheduled_at).getTime()
   })
-}
-
-function applyTimeSlot(date: Date, slot: string) {
-  const [time, modifier] = slot.split(' ')
-  let hours = Number(time.split(':')[0])
-  const minutes = Number(time.split(':')[1])
-  if (modifier === 'PM' && hours < 12) hours += 12
-  if (modifier === 'AM' && hours === 12) hours = 0
-  return new Date(`${calendarDateKey(date)}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00+08:00`)
 }
 
 export default function ClinicAppointments() {
@@ -107,7 +89,7 @@ export default function ClinicAppointments() {
   const [reschedulingApt, setReschedulingApt] = useState<ClinicAppointment | null>(null)
   const [rescheduleDate, setRescheduleDate] = useState<Date | undefined>()
   const [rescheduleCutoff, setRescheduleCutoff] = useState(0)
-  const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>('09:00 AM')
+  const [selectedTimeSlot, setSelectedTimeSlot] = useState<AppointmentSession | ''>('')
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>('')
   const [rescheduleReason, setRescheduleReason] = useState<string>('')
   const [rescheduleError, setRescheduleError] = useState<string | null>(null)
@@ -283,7 +265,7 @@ export default function ClinicAppointments() {
     setReschedulingApt(apt)
     const [year, month, day] = clinicDateKey(new Date(apt.scheduled_at)).split('-').map(Number)
     setRescheduleDate(apt.status === 'completed' ? undefined : new Date(year, month - 1, day))
-    setSelectedTimeSlot((current) => apt.status === 'completed' ? '' : current || '09:00 AM')
+    setSelectedTimeSlot(apt.status === 'completed' ? '' : sessionForDate(new Date(apt.scheduled_at)))
     setSelectedDoctorId(apt.doctor_id || '')
     setRescheduleReason(apt.doctor && !apt.doctor.is_available ? 'Doctor unavailable - clinic reassigning' : '')
     setRescheduleError(null)
@@ -291,9 +273,9 @@ export default function ClinicAppointments() {
 
   const handleRescheduleSubmit = async () => {
     if (!reschedulingApt || !rescheduleDate || !selectedTimeSlot) return
-    const newDate = applyTimeSlot(rescheduleDate, selectedTimeSlot)
-    if (reschedulingApt.status === 'completed' && newDate.getTime() <= Date.now()) {
-      setRescheduleError('Choose a future date and time to reopen this appointment.')
+    const newDate = sessionStart(rescheduleDate, selectedTimeSlot)
+    if (newDate.getTime() <= Date.now()) {
+      setRescheduleError('Choose a session that has not started.')
       return
     }
     setIsSubmittingReschedule(true)
@@ -509,7 +491,7 @@ export default function ClinicAppointments() {
                       </span>
                       <span className="flex items-center gap-1.5">
                         <CalendarDays className="size-4 text-emerald-700" />
-                        {formatClinicDateTime(new Date(apt.scheduled_at))}
+                        {formatAppointmentSession(apt.scheduled_at)}
                       </span>
                       {apt.patient?.email && (
                         <span className="flex items-center gap-1 text-xs">
@@ -725,6 +707,7 @@ export default function ClinicAppointments() {
                       onClick={() => {
                         setSelectedDoctorId(doc.id)
                         setRescheduleDate(undefined)
+                        setSelectedTimeSlot('')
                       }}
                       className={`flex flex-col items-start p-2.5 rounded-md border text-left text-xs transition-all ${
                         selectedDoctorId === doc.id
@@ -755,34 +738,32 @@ export default function ClinicAppointments() {
                     selected={rescheduleDate}
                     onSelect={(date) => {
                       setRescheduleDate(date)
-                      if (reschedulingApt.status === 'completed') {
-                        setRescheduleCutoff(Date.now())
-                        setSelectedTimeSlot('')
-                      }
+                      setRescheduleCutoff(Date.now())
+                      setSelectedTimeSlot('')
                     }}
                     disabled={(date) => calendarDateKey(date) < clinicDateKey(new Date()) || !!clinicDoctors.find((doctor) => doctor.id === selectedDoctorId)?.doctor_unavailable_dates.some((entry) => entry.unavailable_date === calendarDateKey(date))}
                   />
                 </div>
               </div>
 
-              {/* Select Time Slot */}
               <div className="space-y-2">
-                <Label className="text-sm font-semibold text-emerald-950">Select Time Slot</Label>
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                  {TIME_SLOTS.map((slot) => (
+                <Label className="text-sm font-semibold text-emerald-950">Select Session (Philippine time)</Label>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {APPOINTMENT_SESSIONS.map((session) => (
                     <button
-                      key={slot}
+                      key={session.value}
                       type="button"
-                      disabled={reschedulingApt.status === 'completed' && (!rescheduleDate || applyTimeSlot(rescheduleDate, slot).getTime() <= rescheduleCutoff)}
-                      onClick={() => setSelectedTimeSlot(slot)}
+                      disabled={!rescheduleDate || sessionStart(rescheduleDate, session.value).getTime() <= rescheduleCutoff}
+                      aria-pressed={selectedTimeSlot === session.value}
+                      onClick={() => setSelectedTimeSlot(session.value)}
                       className={`flex items-center justify-center gap-1 py-2 px-2.5 rounded-md border text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                        selectedTimeSlot === slot
+                        selectedTimeSlot === session.value
                           ? 'border-emerald-600 bg-emerald-600 text-white'
                           : 'border-slate-200 hover:bg-slate-50 text-slate-700'
                       }`}
                     >
                       <Clock className="size-3" />
-                      {slot}
+                      {session.label}
                     </button>
                   ))}
                 </div>

@@ -1,5 +1,5 @@
-import { format } from 'date-fns'
 import { formatDoctorName } from './doctor-name'
+import { formatAppointmentSession } from './appointment-session'
 
 export { formatScheduleId } from './schedule-id'
 
@@ -53,8 +53,7 @@ export function getConfirmationEmailHtml({
   notes,
   isPending = false,
 }: EmailBaseProps & { isPending?: boolean }) {
-  const formattedDate = format(new Date(scheduledAt), 'EEEE, MMMM d, yyyy')
-  const formattedTime = format(new Date(scheduledAt), 'h:mm a')
+  const formattedSession = formatAppointmentSession(scheduledAt)
 
   return `
 <!DOCTYPE html>
@@ -99,12 +98,8 @@ export function getConfirmationEmailHtml({
           <td class="value-cell" style="font-family: monospace; color: #047857;">${scheduleId}</td>
         </tr>
         <tr>
-          <td class="label-cell">Date</td>
-          <td class="value-cell">${formattedDate}</td>
-        </tr>
-        <tr>
-          <td class="label-cell">Time</td>
-          <td class="value-cell">${formattedTime}</td>
+          <td class="label-cell">Date &amp; session</td>
+          <td class="value-cell">${formattedSession}</td>
         </tr>
         <tr>
           <td class="label-cell">Doctor</td>
@@ -132,7 +127,7 @@ export function getConfirmationEmailHtml({
       </table>
 
       <div style="background: #f0fdf4; border-radius: 8px; padding: 14px; font-size: 13px; color: #166534; line-height: 1.5;">
-        <strong>Important Reminder:</strong> Please arrive 10-15 minutes prior to your scheduled time. If you need to reschedule or cancel, you can manage your visit from your AppointCare dashboard.
+        <strong>Important Reminder:</strong> Please attend during your selected session. If you need to reschedule or cancel, you can manage your visit from your AppointCare dashboard.
       </div>
     </div>
     <div class="footer">
@@ -156,9 +151,8 @@ export function getRescheduledEmailHtml({
   scheduledAt,
   reason,
 }: EmailBaseProps & { oldScheduledAt?: string | Date; reason?: string | null }) {
-  const formattedDate = format(new Date(scheduledAt), 'EEEE, MMMM d, yyyy')
-  const formattedTime = format(new Date(scheduledAt), 'h:mm a')
-  const formattedOld = oldScheduledAt ? format(new Date(oldScheduledAt), 'PPp') : null
+  const formattedSession = formatAppointmentSession(scheduledAt)
+  const formattedOld = oldScheduledAt ? formatAppointmentSession(oldScheduledAt) : null
 
   return `
 <!DOCTYPE html>
@@ -183,7 +177,7 @@ export function getRescheduledEmailHtml({
       </h2>
 
       <p>Hello <strong>${patientName || 'Valued Patient'}</strong>,</p>
-      <p>Your appointment with <strong>${clinicName || 'the clinic'}</strong> has been updated with a new schedule time.</p>
+      <p>Your appointment with <strong>${clinicName || 'the clinic'}</strong> has been updated with a new session.</p>
 
       <div class="schedule-box" style="background: #eef2ff; border-color: #6366f1;">
         <div class="schedule-label" style="color: #4338ca;">Schedule Reference Number</div>
@@ -201,8 +195,8 @@ export function getRescheduledEmailHtml({
           <td class="value-cell" style="text-decoration: line-through; color: #94a3b8;">${formattedOld}</td>
         </tr>` : ''}
         <tr>
-          <td class="label-cell">New Date & Time</td>
-          <td class="value-cell" style="color: #047857;">${formattedDate} at ${formattedTime}</td>
+          <td class="label-cell">New date &amp; session</td>
+          <td class="value-cell" style="color: #047857;">${formattedSession}</td>
         </tr>
         <tr>
           <td class="label-cell">Doctor</td>
@@ -243,8 +237,7 @@ export function getCancelledEmailHtml({
   reason,
   cancellationRequestApproved,
 }: EmailBaseProps & { reason?: string | null; cancellationRequestApproved?: boolean }) {
-  const formattedDate = format(new Date(scheduledAt), 'EEEE, MMMM d, yyyy')
-  const formattedTime = format(new Date(scheduledAt), 'h:mm a')
+  const formattedSession = formatAppointmentSession(scheduledAt)
 
   return `
 <!DOCTYPE html>
@@ -280,7 +273,7 @@ export function getCancelledEmailHtml({
         </tr>
         <tr>
           <td class="label-cell">Appointment Date</td>
-          <td class="value-cell">${formattedDate} at ${formattedTime}</td>
+          <td class="value-cell">${formattedSession}</td>
         </tr>
         <tr>
           <td class="label-cell">Doctor</td>
@@ -315,8 +308,7 @@ export function getDoctorUnavailableEmailHtml({
   scheduledAt,
   rescheduleUrl,
 }: EmailBaseProps & { rescheduleUrl?: string }) {
-  const formattedDate = format(new Date(scheduledAt), 'EEEE, MMMM d, yyyy')
-  const formattedTime = format(new Date(scheduledAt), 'h:mm a')
+  const formattedSession = formatAppointmentSession(scheduledAt)
 
   return `
 <!DOCTYPE html>
@@ -342,7 +334,7 @@ export function getDoctorUnavailableEmailHtml({
 
       <p>Hello <strong>${patientName || 'Valued Patient'}</strong>,</p>
       <p>
-        We regret to inform you that <strong>${formatDoctorName(doctorName, 'your assigned doctor')}</strong> at <strong>${clinicName || 'the clinic'}</strong> is unavailable for your appointment scheduled on <strong>${formattedDate} at ${formattedTime}</strong>.
+        We regret to inform you that <strong>${formatDoctorName(doctorName, 'your assigned doctor')}</strong> at <strong>${clinicName || 'the clinic'}</strong> is unavailable for your appointment scheduled on <strong>${formattedSession}</strong>.
       </p>
 
       <div class="schedule-box" style="background: #fff1f2; border-color: #e11d48;">
@@ -351,7 +343,7 @@ export function getDoctorUnavailableEmailHtml({
         <p style="margin: 6px 0 0; font-size: 13px; color: #be123c;">Your appointment has been queued for priority clinic rescheduling.</p>
       </div>
 
-      <p>The clinic staff will assign an available doctor or reschedule your visit to another suitable time. You will receive an automated confirmation email and SMS as soon as your new time is confirmed.</p>
+      <p>The clinic staff will assign an available doctor or reschedule your visit to another suitable session. You will receive an automated confirmation email and SMS as soon as your new session is confirmed.</p>
 
       <div class="action-box">
         <a href="${rescheduleUrl || '/patient/appointments'}" class="button" style="background-color: #047857;">
@@ -377,8 +369,7 @@ export function getReminderEmailHtml({
   doctorName,
   scheduledAt,
 }: EmailBaseProps) {
-  const formattedDate = format(new Date(scheduledAt), 'EEEE, MMMM d, yyyy')
-  const formattedTime = format(new Date(scheduledAt), 'h:mm a')
+  const formattedSession = formatAppointmentSession(scheduledAt)
 
   return `
 <!DOCTYPE html>
@@ -416,12 +407,8 @@ export function getReminderEmailHtml({
           <td class="value-cell" style="font-family: monospace; color: #047857;">${scheduleId}</td>
         </tr>
         <tr>
-          <td class="label-cell">Date</td>
-          <td class="value-cell">${formattedDate}</td>
-        </tr>
-        <tr>
-          <td class="label-cell">Time</td>
-          <td class="value-cell">${formattedTime}</td>
+          <td class="label-cell">Date &amp; session</td>
+          <td class="value-cell">${formattedSession}</td>
         </tr>
         <tr>
           <td class="label-cell">Doctor</td>

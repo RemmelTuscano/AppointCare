@@ -46,7 +46,7 @@ export async function loadAppointmentHistory(
     .from('appointments')
     .select('id, scheduled_at, status, service, notes, patient:profiles(full_name), clinic:clinics(name, address), doctor:doctors(name, specialization)')
     .eq(ownerColumn, ownerId)
-    .lt('scheduled_at', now.toISOString())
+    .lte('scheduled_at', new Date(now.getTime() - 4 * 60 * 60 * 1000).toISOString())
     .order('scheduled_at', { ascending: false })
     .order('id', { ascending: false })
     .range(start, start + HISTORY_PAGE_SIZE)

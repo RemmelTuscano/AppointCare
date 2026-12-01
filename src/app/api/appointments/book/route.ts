@@ -3,6 +3,7 @@ import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { getServicesBySpecialization } from '@/lib/services'
 import { clinicDateKey } from '@/lib/doctor-calendar'
+import { isSessionStart } from '@/lib/appointment-session'
 
 export async function POST(request: Request) {
   try {
@@ -13,8 +14,8 @@ export async function POST(request: Request) {
     if (!user) return NextResponse.json({ error: 'You must be signed in to book an appointment.' }, { status: 401 })
 
     const { clinicId, doctorId, scheduledAt, notes, service } = await request.json()
-    if (!clinicId || !doctorId || !scheduledAt) {
-      return NextResponse.json({ error: 'Clinic, doctor, and appointment time are required.' }, { status: 400 })
+    if (!clinicId || !doctorId || typeof scheduledAt !== 'string') {
+      return NextResponse.json({ error: 'Clinic, doctor, and appointment session are required.' }, { status: 400 })
     }
     if (typeof service !== 'string' || !service.trim()) {
       return NextResponse.json({ error: 'Please select a service.' }, { status: 400 })
@@ -42,7 +43,8 @@ export async function POST(request: Request) {
     }
 
     const appointmentDate = new Date(scheduledAt)
-    if (Number.isNaN(appointmentDate.getTime())) return NextResponse.json({ error: 'The appointment date is invalid.' }, { status: 400 })
+    if (!isSessionStart(appointmentDate)) return NextResponse.json({ error: 'Please select a valid appointment session.' }, { status: 400 })
+    if (appointmentDate.getTime() <= Date.now()) return NextResponse.json({ error: 'This session has already started. Please choose another session.' }, { status: 400 })
 
     const { data: unavailableDate, error: calendarError } = await admin.from('doctor_unavailable_dates')
       .select('doctor_id').eq('doctor_id', doctorId).eq('unavailable_date', clinicDateKey(appointmentDate)).maybeSingle()
@@ -51,25 +53,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unable to check doctor availability.' }, { status: 500 })
     }
     if (unavailableDate) return NextResponse.json({ code: 'DOCTOR_DATE_UNAVAILABLE', error: 'This doctor is unavailable on the selected date. Please choose another date.' }, { status: 409 })
-
-    const dayStart = new Date(appointmentDate)
-    dayStart.setUTCHours(0, 0, 0, 0)
-    const dayEnd = new Date(dayStart)
-    dayEnd.setUTCDate(dayEnd.getUTCDate() + 1)
-    const { count, error: countError } = await admin
-      .from('appointments')
-      .select('id', { count: 'exact', head: true })
-      .eq('clinic_id', clinicId)
-      .in('status', ['pending', 'confirmed'])
-      .gte('scheduled_at', dayStart.toISOString())
-      .lt('scheduled_at', dayEnd.toISOString())
-
-    if (countError) return NextResponse.json({ error: 'Unable to check clinic availability.' }, { status: 500 })
-    const dailyCapacity = 10
-    if ((count || 0) >= dailyCapacity) {
-      console.warn('Appointment booking conflict: clinic capacity reached', { clinicId, scheduledAt, count, capacity: dailyCapacity })
-      return NextResponse.json({ code: 'CLINIC_FULL', error: 'This clinic is fully booked for the selected date. Please choose another date or clinic.' }, { status: 409 })
-    }
 
     const { data: appointment, error: bookingError } = await admin
       .from('appointments')
@@ -80,6 +63,12 @@ export async function POST(request: Request) {
     if (bookingError || !appointment) {
       if (bookingError?.code === 'P0001' && bookingError.message.includes('Doctor is unavailable on the selected date')) {
         return NextResponse.json({ code: 'DOCTOR_DATE_UNAVAILABLE', error: 'This doctor is unavailable on the selected date. Please choose another date.' }, { status: 409 })
+      }
+      if (bookingError?.code === 'P0001' && bookingError.message.includes('Appointment session is full')) {
+        return NextResponse.json({ code: 'SESSION_FULL', error: 'This clinic is fully booked for the selected session. Please choose another session or date.' }, { status: 409 })
+      }
+      if (bookingError?.code === 'P0001' && bookingError.message.includes('Appointment session has started')) {
+        return NextResponse.json({ error: 'This session has already started. Please choose another session.' }, { status: 409 })
       }
       console.error('Appointment booking failed:', bookingError)
       return NextResponse.json({ error: 'Unable to create appointment. Please try again.' }, { status: 500 })

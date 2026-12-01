@@ -4,6 +4,7 @@ import { dispatchAutomatedNotifications } from '@/lib/notifications'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { recordActivity } from '@/lib/activity'
 import { clinicDateKey } from '@/lib/doctor-calendar'
+import { isSessionStart } from '@/lib/appointment-session'
 
 type RelatedPerson = {
   full_name?: string | null
@@ -42,7 +43,8 @@ export async function POST(request: Request) {
     }
 
     const scheduledDate = new Date(newScheduledAt)
-    if (Number.isNaN(scheduledDate.getTime())) return NextResponse.json({ error: 'Invalid appointment time.' }, { status: 400 })
+    if (!isSessionStart(scheduledDate)) return NextResponse.json({ error: 'Please select a valid appointment session.' }, { status: 400 })
+    if (scheduledDate.getTime() <= Date.now()) return NextResponse.json({ error: 'This session has already started. Please choose another session.' }, { status: 400 })
     const supabase = createAdminClient()
     if (!supabase) return NextResponse.json({ error: 'Database service is not configured.' }, { status: 500 })
     const { data: ownedClinic, error: clinicError } = await supabase
@@ -78,10 +80,6 @@ export async function POST(request: Request) {
     if (!['pending', 'confirmed', 'completed'].includes(existingApt.status)) {
       return NextResponse.json({ error: 'This appointment cannot be rescheduled.' }, { status: 409 })
     }
-    if (existingApt.status === 'completed' && scheduledDate.getTime() <= Date.now()) {
-      return NextResponse.json({ error: 'Choose a future date and time to reopen a completed appointment.' }, { status: 400 })
-    }
-
     // Build update payload
     const updatePayload: Record<string, string> = {
       scheduled_at: scheduledDate.toISOString(),
@@ -138,6 +136,12 @@ export async function POST(request: Request) {
     if (updateErr) {
       if (updateErr.code === 'P0001' && updateErr.message.includes('Doctor is unavailable on the selected date')) {
         return NextResponse.json({ error: 'Doctor is unavailable on the selected date. Choose another date or doctor.' }, { status: 409 })
+      }
+      if (updateErr.code === 'P0001' && updateErr.message.includes('Appointment session is full')) {
+        return NextResponse.json({ error: 'This clinic is fully booked for the selected session. Choose another session or date.' }, { status: 409 })
+      }
+      if (updateErr.code === 'P0001' && updateErr.message.includes('Appointment session has started')) {
+        return NextResponse.json({ error: 'This session has already started. Choose another session.' }, { status: 409 })
       }
       console.error('Failed to reschedule appointment:', updateErr.message)
       return NextResponse.json({ error: 'Failed to update appointment.' }, { status: 500 })

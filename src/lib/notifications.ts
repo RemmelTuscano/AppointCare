@@ -231,7 +231,7 @@ export async function dispatchAutomatedNotifications(
       patientMsg = `Your visit at ${payload.clinicName || 'the clinic'} with ${formatDoctorName(payload.doctorName, 'the assigned doctor')} is confirmed.`
     } else if (payload.type === 'doctor_unavailable') {
       patientTitle = `Doctor Unavailable Notice (${scheduleId})`
-      patientMsg = `${formatDoctorName(payload.doctorName, 'Your doctor')} is currently unavailable. The clinic is arranging a reschedule or doctor reassignment and will notify you with the updated time.`
+      patientMsg = `${formatDoctorName(payload.doctorName, 'Your doctor')} is currently unavailable. The clinic is arranging a reschedule or doctor reassignment and will notify you with the updated session.`
     } else if (payload.type === 'rescheduled') {
       patientTitle = `Appointment Rescheduled (${scheduleId})`
       patientMsg = `Your appointment with ${formatDoctorName(payload.doctorName, 'the doctor')} at ${payload.clinicName || 'the clinic'} is updated.`

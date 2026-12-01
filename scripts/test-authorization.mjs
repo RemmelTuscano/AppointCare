@@ -438,6 +438,7 @@ test('reminders require configured secret and never return patient details', asy
     let statusBeforeUpdate = null
     let unavailableDate = null
     let calendarError = null
+    let updateError = null
     const appointment = {
       id: 'a', clinic_id: 'clinic-a', patient_id: 'patient', scheduled_at: '2026-01-01T10:00:00Z',
       status: 'confirmed',
@@ -462,6 +463,7 @@ test('reminders require configured secret and never return patient details', asy
                 return { or: (filter) => {
                   assert.equal(filter, 'cancellation_request_status.is.null,cancellation_request_status.neq.pending')
                   return { select: () => ({ maybeSingle: async () => {
+                    if (updateError) return { data: null, error: updateError }
                     if (statusBeforeUpdate) appointment.status = statusBeforeUpdate
                     if (cancellationPending || appointment.status !== expectedStatus) return { data: null, error: null }
                     Object.assign(appointment, values)
@@ -480,12 +482,15 @@ test('reminders require configured secret and never return patient details', asy
       '@/lib/supabase/admin': { createAdminClient: () => admin },
       '@/lib/activity': { recordActivity: async () => {} },
       '@/lib/doctor-calendar': { clinicDateKey: () => '2026-01-02' },
+      '@/lib/appointment-session': loadModule('src/lib/appointment-session.ts', {
+        './doctor-calendar': loadModule('src/lib/doctor-calendar.ts', {}),
+      }),
       '@/lib/notifications': { dispatchAutomatedNotifications: async () => {
         dispatched++
         return { scheduleId: 'schedule', inAppNotifications: [] }
       } },
     })
-    const request = (doctorId, newScheduledAt = '2026-01-02T10:00:00Z') => ({ json: async () => ({ appointmentId: 'a', newScheduledAt, newDoctorId: doctorId }) })
+    const request = (doctorId, newScheduledAt = '2099-01-02T00:00:00Z') => ({ json: async () => ({ appointmentId: 'a', newScheduledAt, newDoctorId: doctorId }) })
     assert.equal((await POST(request())).status, 401)
     user = { id: 'patient' }
     assert.equal((await POST(request())).status, 403)
@@ -507,17 +512,21 @@ test('reminders require configured secret and never return patient details', asy
     assert.equal((await POST(request('doctor-a'))).status, 200)
     assert.equal(updates, 1)
     assert.equal(dispatched, 1)
+    updateError = { code: 'P0001', message: 'Appointment session is full' }
+    assert.equal((await POST(request('doctor-a'))).status, 409)
+    assert.equal(dispatched, 1)
+    updateError = null
     unavailableDate = { doctor_id: 'doctor-a' }
     assert.equal((await POST(request())).status, 409)
-    assert.equal(updates, 1)
+    assert.equal(updates, 2)
     unavailableDate = null
     cancellationPending = true
     assert.equal((await POST(request('doctor-a'))).status, 409)
     assert.equal(dispatched, 1)
     cancellationPending = false
     appointment.status = 'completed'
-    assert.equal((await POST(request('doctor-a'))).status, 400)
-    const future = new Date(Date.now() + 86400000).toISOString()
+    assert.equal((await POST(request('doctor-a', '2000-01-02T00:00:00Z'))).status, 400)
+    const future = '2099-01-03T00:00:00.000Z'
     assert.equal((await POST(request('doctor-a', future))).status, 200)
     assert.equal(appointment.id, 'a')
     assert.equal(appointment.status, 'confirmed')

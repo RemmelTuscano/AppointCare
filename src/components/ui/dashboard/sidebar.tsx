@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { 
   LayoutDashboard, 
   Calendar, 
+  CalendarDays,
   Bell, 
   Users, 
   Stethoscope, 
@@ -30,6 +31,7 @@ const navigation = {
   clinic: [
     { name: 'Dashboard', href: '/clinic/dashboard', icon: LayoutDashboard },
     { name: 'Appointments', href: '/clinic/appointments', icon: Calendar },
+    { name: 'Daily Accommodation', href: '/clinic/daily-accommodation', icon: CalendarDays },
     { name: 'Clinic', href: '/clinic/doctors', icon: Building2 },
     { name: 'Notifications', href: '/clinic/notifications', icon: Bell },
     { name: 'Account', href: '/clinic/account', icon: Settings },
@@ -128,7 +130,7 @@ export function Sidebar({ role, userName }: SidebarProps) {
       </header>
 
       {/* Mobile Floating Bottom Navigation Bar */}
-      <nav className="fixed bottom-6 left-4 right-4 z-50 flex items-center justify-around gap-2 rounded-2xl border border-white/20 bg-gradient-to-br from-white/10 to-white/5 px-3 py-3 shadow-2xl backdrop-blur-xl lg:hidden">
+      <nav aria-label="Main navigation" className="fixed bottom-6 left-4 right-4 z-50 flex items-center justify-start gap-2 overflow-x-auto rounded-2xl border border-white/20 bg-gradient-to-br from-white/10 to-white/5 px-3 py-3 shadow-2xl backdrop-blur-xl sm:justify-around lg:hidden">
         {/* Animated background gradient */}
         <div className="absolute inset-0 rounded-2xl bg-gradient-to-r from-primary/5 via-transparent to-primary/5 opacity-0 transition-opacity duration-300 hover:opacity-100" />
         
@@ -138,8 +140,9 @@ export function Sidebar({ role, userName }: SidebarProps) {
             <Link
               key={item.name}
               href={item.href}
+              aria-current={isActive ? 'page' : undefined}
               className={cn(
-                "relative flex flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-2 transition-all duration-300 hover:bg-white/10",
+                "relative flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-2 transition-all duration-300 hover:bg-white/10",
                 isActive
                   ? "text-primary drop-shadow-md"
                   : "text-muted-foreground hover:text-foreground hover:scale-110"
@@ -158,12 +161,12 @@ export function Sidebar({ role, userName }: SidebarProps) {
           )
         })}
         
-        <div className="h-6 w-px bg-gradient-to-b from-white/20 via-white/10 to-transparent" />
+        <div className="h-6 w-px shrink-0 bg-gradient-to-b from-white/20 via-white/10 to-transparent" />
         
         <button
           onClick={() => setLogoutDialogOpen(true)}
           className={cn(
-            "relative flex flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-2 transition-all duration-300 hover:bg-white/10",
+            "relative flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-2 transition-all duration-300 hover:bg-white/10",
             "text-muted-foreground hover:text-foreground hover:scale-110"
           )}
           aria-label="Logout"

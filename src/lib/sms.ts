@@ -1,5 +1,5 @@
-import { format } from 'date-fns'
 import { formatDoctorName } from './doctor-name'
+import { formatAppointmentSession } from './appointment-session'
 
 interface SMSParams {
   to: string
@@ -21,16 +21,16 @@ export function generateSmsMessage({
   scheduledAt,
   reason,
 }: SMSParams): string {
-  const dateStr = format(new Date(scheduledAt), 'MMM d, yyyy h:mm a')
+  const dateStr = formatAppointmentSession(scheduledAt)
   const greeting = patientName ? `Hi ${patientName}` : 'Hello'
 
   switch (type) {
     case 'created':
       return `[AppointCare] ${greeting}, your appointment request at ${clinicName || 'Clinic'} is received! Ref #${scheduleId} for ${dateStr} with ${formatDoctorName(doctorName, 'the assigned doctor')}. We will notify you once confirmed.`
     case 'confirmed':
-      return `[AppointCare] ${greeting}, your appointment (Ref #${scheduleId}) at ${clinicName || 'Clinic'} on ${dateStr} with ${formatDoctorName(doctorName, 'the doctor')} is CONFIRMED. Please arrive 10 min early.`
+      return `[AppointCare] ${greeting}, your appointment (Ref #${scheduleId}) at ${clinicName || 'Clinic'} on ${dateStr} with ${formatDoctorName(doctorName, 'the doctor')} is CONFIRMED.`
     case 'doctor_unavailable':
-      return `[AppointCare] NOTICE: ${formatDoctorName(doctorName, 'Your doctor')} is unavailable for your visit on ${dateStr} (Ref #${scheduleId}). The clinic is currently rescheduling your appointment and will notify you shortly with the new time.`
+      return `[AppointCare] NOTICE: ${formatDoctorName(doctorName, 'Your doctor')} is unavailable for your visit on ${dateStr} (Ref #${scheduleId}). The clinic is currently rescheduling your appointment and will notify you shortly with the new session.`
     case 'rescheduled':
       return `[AppointCare] ${greeting}, your appointment (Ref #${scheduleId}) has been RESCHEDULED to ${dateStr} with ${formatDoctorName(doctorName, 'the doctor')} at ${clinicName || 'Clinic'}.`
     case 'cancelled':

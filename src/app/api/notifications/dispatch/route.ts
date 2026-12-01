@@ -60,7 +60,7 @@ export async function POST(request: Request) {
       (type === 'confirmed' && appointment.status === 'confirmed') ||
       (type === 'cancelled' && appointment.status === 'cancelled') ||
       (type === 'doctor_unavailable' && doctor?.is_available === false &&
-        new Date(appointment.scheduled_at).getTime() >= Date.now() &&
+        new Date(appointment.scheduled_at).getTime() + 4 * 60 * 60 * 1000 > Date.now() &&
         ['pending', 'confirmed'].includes(appointment.status))
     )
   if (!permitted || !clinic) return NextResponse.json({ error: 'You cannot send this notification.' }, { status: 403 })

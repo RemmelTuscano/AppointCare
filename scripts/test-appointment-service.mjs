@@ -55,7 +55,7 @@ function fixture() {
           return query
         },
         insert(values) {
-          state.appointment = { id: 'appointment', ...values }
+          if (!state.bookingError) state.appointment = { id: 'appointment', ...values }
           return { select: () => ({ single: async () => ({ data: state.appointment, error: state.bookingError }) }) }
         },
       }
@@ -67,11 +67,14 @@ function fixture() {
     'next/server': { NextResponse: response },
     '@/lib/supabase/server': { createClient: async () => session },
   }
+  const calendar = load('src/lib/doctor-calendar.ts')
+  const sessions = load('src/lib/appointment-session.ts', { './doctor-calendar': calendar })
   const { POST } = load('src/app/api/appointments/book/route.ts', {
     ...common,
     '@supabase/supabase-js': { createClient: () => admin },
     '@/lib/services': load('src/lib/services.ts'),
-    '@/lib/doctor-calendar': load('src/lib/doctor-calendar.ts'),
+    '@/lib/doctor-calendar': calendar,
+    '@/lib/appointment-session': sessions,
   })
   const { GET } = load('src/app/api/clinic/appointments/route.ts', {
     ...common,
@@ -80,7 +83,7 @@ function fixture() {
   return { state, POST, GET }
 }
 
-const valid = { clinicId: 'clinic', doctorId: 'doctor', scheduledAt: '2026-12-01T10:00:00Z', service: 'Root Canal', notes: 'Patient note' }
+const valid = { clinicId: 'clinic', doctorId: 'doctor', scheduledAt: '2099-12-01T00:00:00Z', service: 'Root Canal', notes: 'Patient note' }
 const request = (body) => ({ json: async () => body })
 
 test('selected service is saved separately from notes and returned to the owning clinic', async () => {
@@ -112,14 +115,36 @@ test('database errors do not report a successful booking', async () => {
 
 test('doctor calendar blocks the Manila date, while other dates remain bookable', async () => {
   const { state, POST } = fixture()
-  state.unavailableDate = '2026-12-02'
-  const body = { ...valid, scheduledAt: '2026-12-01T16:30:00Z' }
+  state.unavailableDate = '2099-12-02'
+  const body = { ...valid, scheduledAt: '2099-12-02T00:00:00Z' }
   const blocked = await POST(request(body))
-  assert.equal(state.queriedDate, '2026-12-02')
+  assert.equal(state.queriedDate, '2099-12-02')
   assert.equal(blocked.status, 409)
   assert.equal(blocked.body.code, 'DOCTOR_DATE_UNAVAILABLE')
   assert.equal(state.appointment, null)
-  assert.equal((await POST(request({ ...valid, scheduledAt: '2026-12-01T15:30:00Z' }))).status, 200)
+  assert.equal((await POST(request(valid))).status, 200)
+})
+
+test('only future session starts are accepted and a full session returns a conflict', async () => {
+  const { state, POST } = fixture()
+  assert.equal((await POST(request({ ...valid, scheduledAt: '2099-12-01T01:00:00Z' }))).status, 400)
+  assert.equal((await POST(request({ ...valid, scheduledAt: '2000-12-01T00:00:00Z' }))).status, 400)
+  state.bookingError = { code: 'P0001', message: 'Appointment session is full' }
+  const response = await POST(request(valid))
+  assert.equal(response.status, 409)
+  assert.equal(response.body.code, 'SESSION_FULL')
+  assert.equal(state.appointment, null)
+})
+
+test('sessions use Philippine dates and convert noon and later to afternoon', () => {
+  const calendar = load('src/lib/doctor-calendar.ts')
+  const sessions = load('src/lib/appointment-session.ts', { './doctor-calendar': calendar })
+  assert.equal(sessions.sessionForDate(new Date('2099-12-01T03:59:59Z')), 'morning')
+  assert.equal(sessions.sessionForDate(new Date('2099-12-01T04:00:00Z')), 'afternoon')
+  assert.equal(sessions.isSessionStart(new Date('2099-12-01T00:00:00Z')), true)
+  assert.equal(sessions.isSessionStart(new Date('2099-12-01T05:00:00Z')), true)
+  assert.equal(sessions.isSessionStart(new Date('2099-12-01T05:00:01Z')), false)
+  assert.match(sessions.formatAppointmentSession('2099-12-01T05:00:00Z'), /Afternoon session/)
 })
 
 test('calendar errors and database calendar conflicts are not reported as bookings', async () => {

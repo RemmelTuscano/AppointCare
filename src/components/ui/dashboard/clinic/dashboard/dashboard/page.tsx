@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Calendar, CheckCircle, Clock, Hash, UserRound, type LucideIcon } from 'lucide-react'
-import { format } from 'date-fns'
 import { formatScheduleId } from '@/lib/schedule-id'
 import { getClinicDailyConfirmedAppointments } from '@/lib/clinic-appointment-filters'
+import { sessionForDate, sessionLabel } from '@/lib/appointment-session'
 
 type ClinicAppointment = {
   id: string
@@ -82,7 +82,7 @@ export default function ClinicDashboard() {
       <Card className="overflow-hidden">
         <CardHeader className="px-4 sm:px-6 py-4 sm:py-5">
           <CardTitle className="font-heading text-base sm:text-lg text-foreground">Today&apos;s confirmed appointments</CardTitle>
-          <p className="text-xs sm:text-sm text-muted-foreground">{format(today, 'PPPP')}</p>
+          <p className="text-xs sm:text-sm text-muted-foreground">{new Intl.DateTimeFormat('en-US', { dateStyle: 'full', timeZone: 'Asia/Manila' }).format(today)}</p>
         </CardHeader>
         <CardContent className="space-y-3 sm:space-y-4 px-4 sm:px-6 py-4 sm:py-5">
           {dailyConfirmedAppointments.length === 0 ? (
@@ -98,7 +98,7 @@ export default function ClinicDashboard() {
                     </span>
                     <p className="text-xs sm:text-sm font-semibold text-emerald-950">{appointment.patient?.full_name || 'Patient'}</p>
                   </div>
-                  <p className="text-[10px] sm:text-xs text-gray-500 mt-1">{format(new Date(appointment.scheduled_at), 'p')}</p>
+                  <p className="text-[10px] sm:text-xs text-gray-500 mt-1">{sessionLabel(sessionForDate(new Date(appointment.scheduled_at)))}</p>
                   <p className="mt-1 flex items-center gap-2 text-[10px] sm:text-xs text-gray-600"><UserRound className="size-3 sm:size-4 flex-shrink-0" /> Dr. {appointment.doctor?.name || 'Unassigned'}</p>
                   <p className="mt-1 text-[10px] sm:text-xs text-gray-600">Service: {appointment.service || 'Not recorded'}</p>
                   {appointment.notes && <p className="mt-1 text-[10px] sm:text-xs text-gray-600">{appointment.notes}</p>}

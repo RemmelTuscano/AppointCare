@@ -23,7 +23,7 @@ function fixture() {
       const query = {
         select(value) { state.calls.push(['select', value]); return query },
         eq(column, value) { state.calls.push(['eq', column, value]); return query },
-        lt(column, value) { state.calls.push(['lt', column, value]); return query },
+        lte(column, value) { state.calls.push(['lte', column, value]); return query },
         order(column, options) { state.calls.push(['order', column, options.ascending]); return query },
         range(start, end) { state.calls.push(['range', start, end]); return query },
         maybeSingle: async () => ({ data: state.clinic, error: state.clinicError }),
@@ -44,7 +44,7 @@ test('patient history is scoped to the patient and all statuses before the cutof
   assert.ok(state.calls.some(call => call[0] === 'select' && call[1].includes('service')))
   assert.equal(result.hasNextPage, false)
   assert.ok(state.calls.some(call => call[0] === 'eq' && call[1] === 'patient_id' && call[2] === 'patient-a'))
-  assert.ok(state.calls.some(call => call[0] === 'lt' && call[1] === 'scheduled_at' && call[2] === '2026-01-02T00:00:00.000Z'))
+  assert.ok(state.calls.some(call => call[0] === 'lte' && call[1] === 'scheduled_at' && call[2] === '2026-01-01T20:00:00.000Z'))
   assert.ok(state.calls.some(call => call[0] === 'order' && call[1] === 'scheduled_at' && call[2] === false))
   assert.ok(!state.calls.some(call => call[1] === 'status'))
 })

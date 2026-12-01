@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { ArrowLeft, CalendarDays, CheckCircle2, CircleAlert, Clock3, MapPin, Stethoscope, UserCheck, UserRound } from 'lucide-react'
 import { getServicesBySpecialization } from '@/lib/services'
 import { calendarDateKey, clinicDateKey } from '@/lib/doctor-calendar'
+import { APPOINTMENT_SESSIONS, sessionLabel, sessionStart, type AppointmentSession } from '@/lib/appointment-session'
 
 type ClinicDoctor = {
   id: string
@@ -34,23 +35,9 @@ type BookingResult = {
   scheduledAt?: string
 }
 
-const TIME_SLOTS = ['09:00 AM', '10:00 AM', '11:00 AM', '01:30 PM', '02:30 PM', '03:30 PM', '04:30 PM']
-
-function applyTimeSlot(date: Date, slot: string) {
-  const [time, modifier] = slot.split(' ')
-  let hours = Number(time.split(':')[0])
-  const minutes = Number(time.split(':')[1])
-  if (modifier === 'PM' && hours < 12) hours += 12
-  if (modifier === 'AM' && hours === 12) hours = 0
-  return new Date(`${calendarDateKey(date)}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00+08:00`)
-}
-
-function isPastTimeSlot(date: Date, slot: string, now = new Date()) {
-  return applyTimeSlot(date, slot) <= now
-}
-
 export default function PatientClinics() {
-  const [selectedTime, setSelectedTime] = useState('')
+  const [selectedTime, setSelectedTime] = useState<AppointmentSession | ''>('')
+  const [sessionCutoff, setSessionCutoff] = useState(0)
   const [clinics, setClinics] = useState<Clinic[]>([])
   const [selectedClinic, setSelectedClinic] = useState<Clinic | null>(null)
   const [doctors, setDoctors] = useState<ClinicDoctor[]>([])
@@ -138,14 +125,14 @@ export default function PatientClinics() {
       setBookingResult({
         type: 'error',
         title: 'Appointment request not sent',
-        message: !user ? 'Your session has expired. Please sign in again.' : 'Please complete all required fields: clinic, doctor, date, time, and service.',
+        message: !user ? 'Your session has expired. Please sign in again.' : 'Please complete all required fields: clinic, doctor, date, session, and service.',
       })
       return
     }
     setIsBooking(true)
     setIsBookingConfirmationOpen(false)
 
-    const scheduledAt = applyTimeSlot(selectedDate, selectedTime)
+    const scheduledAt = sessionStart(selectedDate, selectedTime)
 
     const chosenDoctor = doctors.find((d) => d.id === selectedDoctor)
 
@@ -337,36 +324,31 @@ export default function PatientClinics() {
                       onSelect={(date) => {
                         setSelectedDate(date)
                         setSelectedTime('')
+                        setSessionCutoff(Date.now())
                       }}
                       disabled={(date) => calendarDateKey(date) < clinicDateKey(new Date()) || date.getDay() === 0 || !!doctors.find((doctor) => doctor.id === selectedDoctor)?.doctor_unavailable_dates.some((entry) => entry.unavailable_date === calendarDateKey(date))}
                       className="mt-4 rounded-md border border-emerald-100 bg-white"
                     />
                   </section>
                   <section className="min-w-0" aria-labelledby="booking-time-heading">
-                    <h3 id="booking-time-heading" className="flex items-center gap-2 font-semibold text-emerald-950"><Clock3 className="size-4 text-emerald-700" /> Select a time</h3>
+                    <h3 id="booking-time-heading" className="flex items-center gap-2 font-semibold text-emerald-950"><Clock3 className="size-4 text-emerald-700" /> Select a session</h3>
                     <p className="mt-1 text-sm text-muted-foreground">{selectedDate ? selectedDate.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : 'Choose a date for your appointment.'}</p>
-                    <div className="mt-4 space-y-5">
-                      {['Morning', 'Afternoon'].map((period) => (
-                        <div key={period}>
-                          <h4 className="mb-2 text-xs font-semibold uppercase text-muted-foreground">{period}</h4>
-                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
-                            {TIME_SLOTS.filter((slot) => slot.endsWith(period === 'Morning' ? 'AM' : 'PM')).map((slot) => (
-                              <Button
-                                key={slot}
-                                type="button"
-                                variant={selectedTime === slot ? 'default' : 'outline'}
-                                aria-pressed={selectedTime === slot}
-                                disabled={!selectedDate || isPastTimeSlot(selectedDate, slot)}
-                                className="w-full"
-                                onClick={() => setSelectedTime(slot)}
-                              >
-                                {slot}
-                              </Button>
-                            ))}
-                          </div>
-                        </div>
+                    <div className="mt-4 grid gap-2">
+                      {APPOINTMENT_SESSIONS.map((session) => (
+                        <Button
+                          key={session.value}
+                          type="button"
+                          variant={selectedTime === session.value ? 'default' : 'outline'}
+                          aria-pressed={selectedTime === session.value}
+                          disabled={!selectedDate || sessionStart(selectedDate, session.value).getTime() <= sessionCutoff}
+                          className="w-full"
+                          onClick={() => setSelectedTime(session.value)}
+                        >
+                          {session.label}
+                        </Button>
                       ))}
                     </div>
+                    <p className="mt-2 text-xs text-muted-foreground">Each session accepts up to 10 appointments per clinic and closes when it starts.</p>
                   </section>
                 </div>
                 <div>
@@ -436,8 +418,8 @@ export default function PatientClinics() {
                 <dd className="mt-1 font-medium text-foreground">{selectedDate?.toLocaleDateString()}</dd>
               </div>
               <div>
-                <dt className="text-xs font-semibold uppercase text-muted-foreground">Time</dt>
-                <dd className="mt-1 font-medium text-foreground">{selectedTime.replace(/^0/, '')}</dd>
+                <dt className="text-xs font-semibold uppercase text-muted-foreground">Session</dt>
+                <dd className="mt-1 font-medium text-foreground">{selectedTime ? sessionLabel(selectedTime) : ''}</dd>
               </div>
               <div>
                 <dt className="text-xs font-semibold uppercase text-muted-foreground">Service</dt>

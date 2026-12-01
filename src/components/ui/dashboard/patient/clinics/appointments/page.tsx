@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { format } from 'date-fns'
-import { formatClinicDateTime } from '@/lib/doctor-calendar'
+import { formatAppointmentSession } from '@/lib/appointment-session'
 import {
   CalendarDays,
   Check,
@@ -227,7 +227,7 @@ export default function PatientAppointments() {
                       </span>
                       <span className="flex items-center gap-1.5">
                         <CalendarDays className="size-4 text-emerald-700" />
-                        {formatClinicDateTime(new Date(apt.scheduled_at))}
+                        {formatAppointmentSession(apt.scheduled_at)}
                       </span>
                     </div>
 
@@ -299,7 +299,7 @@ export default function PatientAppointments() {
                       </div>
                       <div>
                         <dt className="text-xs font-semibold uppercase text-muted-foreground">Appointment time</dt>
-                        <dd className="mt-1 text-sm font-medium text-foreground">{formatClinicDateTime(new Date(apt.scheduled_at))}</dd>
+                        <dd className="mt-1 text-sm font-medium text-foreground">{formatAppointmentSession(apt.scheduled_at)}</dd>
                       </div>
                       <div>
                         <dt className="text-xs font-semibold uppercase text-muted-foreground">Status</dt>

@@ -92,8 +92,29 @@ Bookings and rescheduling to an unavailable date are rejected.
 ## Clinic follow-up appointments
 
 Clinics can select **Follow-up** for a completed appointment in the Done tab. This reopens the
-same appointment as confirmed at a future date and time; it does not create a separate record,
+same appointment as confirmed in a future session; it does not create a separate record,
 and its previous completed date is no longer shown in appointment history.
+
+## Appointment sessions
+
+Apply `scripts/migrations/20261201000000_doctor_unavailable_dates.sql` first, then
+`scripts/migrations/20261201220000_appointment_sessions.sql` in the Supabase SQL Editor
+before deploying. Back up the database first. The session migration converts all existing
+appointments, including history, by Philippine time: before noon becomes morning and noon
+onward becomes afternoon. The original timestamp is retained in `previous_scheduled_at`.
+Existing patients are not automatically notified of this conversion; clinics should contact
+them before using the new schedules. Existing sessions with more than 10 active appointments
+are retained but will not accept additional bookings until below the limit.
+
+Appointments use morning (8 AM–12 PM) or afternoon (1–5 PM) Philippine-time sessions.
+Each clinic can have up to 10 pending or confirmed appointments per session. Bookings and
+rescheduling close when the chosen session starts; appointment history includes a session
+once it ends. The stored `scheduled_at` timestamp represents the session start, not an
+individual appointment time.
+
+The clinic **Daily Accommodation** navigation tab displays today’s confirmed appointments
+in separate morning and afternoon sections using Philippine time. It refreshes every minute;
+pending, completed and cancelled appointments remain available on the appointments page.
 
 ## Appointment cancellation requests
 

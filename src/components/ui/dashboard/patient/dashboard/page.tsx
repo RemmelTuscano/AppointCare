@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Calendar, MapPin, Stethoscope, Clock, CheckCircle, Hash, type LucideIcon } from 'lucide-react'
-import { format } from 'date-fns'
+import { formatAppointmentSession } from '@/lib/appointment-session'
 import { formatScheduleId } from '@/lib/schedule-id'
 
 type Appointment = {
@@ -76,7 +76,7 @@ export default function PatientDashboard() {
                     </span>
                     <p className="text-xs sm:text-sm font-semibold text-emerald-950">{apt.clinic?.name}</p>
                   </div>
-                  <p className="text-[10px] sm:text-xs text-gray-500 mt-1">{format(new Date(apt.scheduled_at), 'PPp')}</p>
+                  <p className="text-[10px] sm:text-xs text-gray-500 mt-1">{formatAppointmentSession(apt.scheduled_at)}</p>
                   <p className="mt-1 flex items-center gap-2 text-[10px] sm:text-xs text-gray-600">
                     <Stethoscope className="h-3 w-3 sm:h-4 sm:w-4 text-primary flex-shrink-0" /> Dr. {apt.doctor?.name || 'To be assigned'}
                   </p>
