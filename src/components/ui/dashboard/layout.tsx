@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { Sidebar } from '@/components/ui/dashboard/sidebar'
 import { AIAssistant } from '@/components/ui/ai-assistant'
+import { SessionTimeout } from '@/components/ui/dashboard/session-timeout'
 
 export default async function DashboardLayout({
   children,
@@ -17,7 +18,7 @@ export default async function DashboardLayout({
   const { data: claimsData } = await supabase.auth.getClaims()
   const claims = claimsData?.claims
 
-  if (!claims?.sub) {
+  if (!claims?.sub || typeof claims.session_id !== 'string') {
     redirect('/login')
   }
 
@@ -44,14 +45,16 @@ export default async function DashboardLayout({
   }
 
   return (
-    <div className="min-h-screen text-foreground lg:flex">
-      <Sidebar role={role} userName={profile?.full_name || user.email || 'User'} />
-      <main className="min-w-0 flex-1 overflow-auto px-4 pb-28 pt-4 sm:px-6 sm:pb-28 lg:px-10 lg:py-8 lg:pb-8 lg:pt-8">
-        <div className="mx-auto w-full max-w-[1600px]">
-          {children}
-        </div>
-      </main>
-      {role !== 'admin' && <AIAssistant />}
-    </div>
+    <SessionTimeout sessionId={claims.session_id}>
+      <div className="min-h-screen text-foreground lg:flex">
+        <Sidebar role={role} userName={profile?.full_name || user.email || 'User'} />
+        <main className="min-w-0 flex-1 overflow-auto px-4 pb-28 pt-4 sm:px-6 sm:pb-28 lg:px-10 lg:py-8 lg:pb-8 lg:pt-8">
+          <div className="mx-auto w-full max-w-[1600px]">
+            {children}
+          </div>
+        </main>
+        {role !== 'admin' && <AIAssistant />}
+      </div>
+    </SessionTimeout>
   )
 }

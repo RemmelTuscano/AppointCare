@@ -61,6 +61,19 @@ where id = 'REPLACE-WITH-VERIFIED-USER-UUID'::uuid;
 
 Do not grant administrator access automatically based on `profiles.role` or user metadata.
 
+## Inactive sessions
+
+Dashboard sessions show a warning after 29 minutes without activity and sign out the current
+browser session after 30 minutes. Activity is shared between tabs in the same browser. If a
+tab is suspended or closed, the timeout is checked when the dashboard is resumed or reopened.
+Storage or sign-out errors are reported and require the user to sign in again.
+
+This browser-side timeout is not a server-enforced security boundary and does not revoke a
+session while all app tabs are closed. For server-side session limits, configure Supabase Auth
+[session controls](https://supabase.com/docs/guides/auth/sessions); its inactivity option
+requires a Pro plan and checks inactivity on token refresh. Existing access tokens can remain
+valid until they expire.
+
 ## Required Supabase security migrations
 
 Before deploying the application changes, run `scripts/activity-log.sql` and
