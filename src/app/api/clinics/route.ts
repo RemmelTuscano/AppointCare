@@ -15,7 +15,7 @@ export async function GET() {
 
   const { data, error } = await supabase
     .from('clinics')
-    .select('id, user_id, name, address, doctors(id, name, specialization, is_available, doctor_unavailable_dates(unavailable_date))')
+    .select('id, user_id, name, address, clinic_type, doctors(id, name, specialization, is_available, doctor_unavailable_dates(unavailable_date))')
     .eq('is_verified', true)
     .order('name')
 

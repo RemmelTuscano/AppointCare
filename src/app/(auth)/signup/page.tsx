@@ -6,23 +6,13 @@ import { createClient } from '@/lib/supabase/client'
 import { getSiteUrl } from '@/lib/utils'
 import { normalizePhilippineMobileNumber } from '@/lib/phone'
 import { SIGNUP_ADDRESS_SUGGESTIONS } from '@/lib/signup-addresses'
+import { CLINIC_TYPES } from '@/lib/clinic-types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Stethoscope, User, MapPin, Mail, Lock, Phone, ArrowLeft, AlertCircle, Check, ChevronDown, Eye, EyeOff } from 'lucide-react'
-
-const CLINIC_TYPES = [
-  'General Medicine',
-  'Dental',
-  'Pediatrics',
-  'OB-GYN',
-  'Specialty Medicine',
-  'Diagnostic Laboratory',
-  'Medical Imaging',
-  'Physical Therapy',
-] as const
 
 type SignupFormData = {
   fullname?: string

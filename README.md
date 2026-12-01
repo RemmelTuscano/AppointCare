@@ -68,6 +68,8 @@ for each environment before deploying the clinic-type dropdown. Apply it after
 `scripts/migrations/20261119000000_fix_signup_profile_details.sql`, which also defines
 the signup trigger. New clinic registrations save the selected type in `clinics.clinic_type`;
 existing clinics remain unclassified.
+Patients browse verified clinics by type; clinics without a recognized type remain visible
+under **Unclassified**. Direct clinic links continue to open the clinic.
 
 ## Inactive sessions
 

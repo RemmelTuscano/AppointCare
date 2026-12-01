@@ -13,6 +13,11 @@ const output = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText
 const require = createRequire(import.meta.url)
+const clinicTypesSource = fs.readFileSync(path.join(root, 'src', 'lib', 'clinic-types.ts'), 'utf8')
+const clinicTypesModule = { exports: {} }
+vm.runInNewContext(ts.transpileModule(clinicTypesSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { module: clinicTypesModule, exports: clinicTypesModule.exports })
 
 function find(element, predicate) {
   if (!element || typeof element !== 'object') return null
@@ -47,6 +52,7 @@ function fixture(clinicType) {
     '@/lib/utils': { getSiteUrl: () => 'https://example.test' },
     '@/lib/phone': { normalizePhilippineMobileNumber: () => '+639171234567' },
     '@/lib/signup-addresses': { SIGNUP_ADDRESS_SUGGESTIONS: [] },
+    '@/lib/clinic-types': clinicTypesModule.exports,
     'lucide-react': new Proxy({}, { get: () => () => null }),
   }
   for (const component of ['button', 'input', 'label', 'card', 'tabs']) {

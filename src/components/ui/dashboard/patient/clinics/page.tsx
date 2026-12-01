@@ -11,6 +11,7 @@ import { ArrowLeft, CalendarDays, CheckCircle2, CircleAlert, Clock3, MapPin, Ste
 import { getServicesBySpecialization } from '@/lib/services'
 import { calendarDateKey, clinicDateKey } from '@/lib/doctor-calendar'
 import { APPOINTMENT_SESSIONS, sessionLabel, sessionStart, type AppointmentSession } from '@/lib/appointment-session'
+import { CLINIC_TYPES, UNCLASSIFIED_CLINIC_TYPE, clinicCategory, type ClinicCategory } from '@/lib/clinic-types'
 
 type ClinicDoctor = {
   id: string
@@ -25,6 +26,7 @@ type Clinic = {
   user_id: string
   name: string
   address: string
+  clinic_type: string | null
   doctors: ClinicDoctor[] | null
 }
 
@@ -39,6 +41,7 @@ export default function PatientClinics() {
   const [selectedTime, setSelectedTime] = useState<AppointmentSession | ''>('')
   const [sessionCutoff, setSessionCutoff] = useState(0)
   const [clinics, setClinics] = useState<Clinic[]>([])
+  const [selectedCategory, setSelectedCategory] = useState<ClinicCategory | null>(null)
   const [selectedClinic, setSelectedClinic] = useState<Clinic | null>(null)
   const [doctors, setDoctors] = useState<ClinicDoctor[]>([])
   const [selectedDate, setSelectedDate] = useState<Date>()
@@ -54,6 +57,11 @@ export default function PatientClinics() {
   const [bookingResult, setBookingResult] = useState<BookingResult | null>(null)
   const supabase = createClient()
   const router = useRouter()
+  const categories: ClinicCategory[] = [...CLINIC_TYPES]
+  if (clinics.some((clinic) => clinicCategory(clinic.clinic_type) === UNCLASSIFIED_CLINIC_TYPE)) {
+    categories.push(UNCLASSIFIED_CLINIC_TYPE)
+  }
+  const categoryClinics = clinics.filter((clinic) => clinicCategory(clinic.clinic_type) === selectedCategory)
 
   useEffect(() => {
     const fetchClinics = async () => {
@@ -67,6 +75,7 @@ export default function PatientClinics() {
         const requestedClinic = new URLSearchParams(window.location.search).get('clinic')
         const match = requestedClinic ? (payload.clinics || []).find((clinic: Clinic) => clinic.id === requestedClinic) : null
         if (match) {
+          setSelectedCategory(clinicCategory(match.clinic_type))
           setSelectedClinic(match)
           setDoctors(match.doctors?.filter((doctor: ClinicDoctor) => doctor.is_available) || [])
         }
@@ -224,39 +233,66 @@ export default function PatientClinics() {
 
       {loading && <div className="py-12 text-center text-muted-foreground">Loading clinic directory...</div>}
 
-      {!loading && !selectedClinic && <div className="flex max-h-[min(70vh,48rem)] flex-col gap-4 overflow-y-auto overflow-x-hidden pb-4 pr-2">
-        {clinics.map((clinic) => (
-          <Card key={clinic.id} className="w-full shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-xl font-bold text-emerald-950 sm:text-2xl">
-                <Stethoscope className="w-5 h-5 text-emerald-700" />
-                {clinic.name}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <MapPin className="w-4 h-4" />
-                {clinic.address}
-              </div>
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <UserCheck className="w-4 h-4" />
-                {clinic.doctors?.filter((doctor) => doctor.is_available).length || 0} doctors available
-              </div>
+      {!loading && !message && !selectedClinic && !selectedCategory && (
+        <section aria-labelledby="clinic-categories-heading" className="space-y-4">
+          <h2 id="clinic-categories-heading" className="text-xl font-semibold text-emerald-950">Choose a clinic type</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {categories.map((category) => (
+              <button
+                key={category}
+                type="button"
+                onClick={() => setSelectedCategory(category)}
+                className="rounded-md border border-border bg-card p-4 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+              >
+                <span className="font-semibold text-emerald-950">{category}</span>
+                <span className="mt-1 block text-sm text-muted-foreground">
+                  {clinics.filter((clinic) => clinicCategory(clinic.clinic_type) === category).length} verified clinics
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
-              <Button className="w-full" disabled={!clinic.doctors?.some((doctor) => doctor.is_available)} onClick={() => loadDoctors(clinic)}>
-                {clinic.doctors?.some((doctor) => doctor.is_available) ? 'View clinic' : 'No doctors available'}
-              </Button>
-            </CardContent>
-          </Card>
-        ))}
-        {!message && clinics.length === 0 && (
-          <Card className="w-full shrink-0">
-            <CardContent className="p-6 sm:p-8 md:p-12 text-center text-xs sm:text-sm text-muted-foreground">
-              No verified clinics are available yet.
-            </CardContent>
-          </Card>
-        )}
-      </div>
+      {!loading && !selectedClinic && selectedCategory && <section className="space-y-4">
+        <Button variant="ghost" className="px-0 text-emerald-800" onClick={() => setSelectedCategory(null)}>
+          <ArrowLeft className="mr-2 size-4" /> Back to clinic types
+        </Button>
+        <h2 className="text-xl font-semibold text-emerald-950">{selectedCategory}</h2>
+        <div className="flex max-h-[min(70vh,48rem)] flex-col gap-4 overflow-y-auto overflow-x-hidden pb-4 pr-2">
+          {categoryClinics.map((clinic) => (
+            <Card key={clinic.id} className="w-full shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-xl font-bold text-emerald-950 sm:text-2xl">
+                  <Stethoscope className="w-5 h-5 text-emerald-700" />
+                  {clinic.name}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <MapPin className="w-4 h-4" />
+                  {clinic.address}
+                </div>
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <UserCheck className="w-4 h-4" />
+                  {clinic.doctors?.filter((doctor) => doctor.is_available).length || 0} doctors available
+                </div>
+
+                <Button className="w-full" disabled={!clinic.doctors?.some((doctor) => doctor.is_available)} onClick={() => loadDoctors(clinic)}>
+                  {clinic.doctors?.some((doctor) => doctor.is_available) ? 'View clinic' : 'No doctors available'}
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
+          {!message && categoryClinics.length === 0 && (
+            <Card className="w-full shrink-0">
+              <CardContent className="p-6 sm:p-8 md:p-12 text-center text-xs sm:text-sm text-muted-foreground">
+                No verified clinics are available in this category yet.
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </section>
       }
 
       {!loading && selectedClinic && (
