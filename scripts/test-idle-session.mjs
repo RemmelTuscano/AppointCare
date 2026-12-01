@@ -160,12 +160,44 @@ test('storage failures and invalid timestamps are reported instead of resetting 
   assert.match(unavailable.error().message, /Storage unavailable/)
 })
 
+test('a sign-out event redirects to login without an expiry message', () => {
+  let effect
+  let authCallback
+  let redirect = ''
+  const component = () => null
+  const { SessionTimeout } = load('src/components/ui/dashboard/session-timeout.tsx', {
+    window: { location: { replace: (value) => { redirect = value } } },
+  }, {
+    react: {
+      useState: initial => [initial, () => {}],
+      useRef: () => ({ current: null }),
+      useEffect: callback => { effect = callback },
+    },
+    'react/jsx-runtime': nodeRequire('react/jsx-runtime'),
+    '@/lib/supabase/client': { createClient: () => ({ auth: {
+      onAuthStateChange: callback => {
+        authCallback = callback
+        return { data: { subscription: { unsubscribe() {} } } }
+      },
+    } }) },
+    '@/lib/idle-session': { startIdleSessionMonitor: () => ({ stop() {}, staySignedIn() {} }) },
+    '@/components/ui/button': { Button: component },
+    '@/components/ui/dialog': { Dialog: component, DialogContent: component, DialogDescription: component, DialogHeader: component, DialogTitle: component },
+  })
+  SessionTimeout({ sessionId: 'session-a', children: 'private' })
+  const cleanup = effect()
+  authCallback('SIGNED_OUT', null)
+  assert.equal(redirect, '/login')
+  cleanup()
+})
+
 test('timeout signs out the current session locally, reports errors, and preserves a newer session', async () => {
   const encodeToken = (sessionId) => `header.${Buffer.from(JSON.stringify({ session_id: sessionId })).toString('base64url')}.signature`
   for (const scenario of ['current', 'failed', 'newer']) {
     const currentId = scenario === 'newer' ? 'session-b' : 'session-a'
     let effect
     let callbacks
+    let authCallback
     let signOutCalls = 0
     let redirect = ''
     let reloaded = false
@@ -181,11 +213,15 @@ test('timeout signs out the current session locally, reports errors, and preserv
       useEffect: (callback) => { effect = callback },
     }
     const supabase = { auth: {
-      onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+      onAuthStateChange: (callback) => {
+        authCallback = callback
+        return { data: { subscription: { unsubscribe() {} } } }
+      },
       getSession: async () => ({ data: { session: { access_token: encodeToken(currentId) } }, error: null }),
       signOut: async (options) => {
         assert.equal(options.scope, 'local')
         signOutCalls++
+        if (scenario !== 'failed') authCallback('SIGNED_OUT', null)
         return { error: scenario === 'failed' ? new Error('Service unavailable') : null }
       },
     } }

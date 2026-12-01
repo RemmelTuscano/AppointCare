@@ -62,7 +62,7 @@ export function SessionTimeout({ sessionId, children }: { sessionId: string; chi
       if (!active || signingOut) return
       if (event === 'SIGNED_OUT') {
         setStatus('signing-out')
-        window.location.replace('/login?message=Please%20sign%20in%20again.')
+        window.location.replace('/login')
       } else if (session && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION')) {
         const currentSessionId = sessionIdFromToken(session.access_token)
         if (!currentSessionId) {
