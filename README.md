@@ -116,6 +116,14 @@ The clinic **Daily Accommodation** navigation tab displays today’s confirmed a
 in separate morning and afternoon sections using Philippine time. It refreshes every minute;
 pending, completed and cancelled appointments remain available on the appointments page.
 
+## AI assistant scope
+
+The assistant provides guidance about AppointCare and clinic discovery; it cannot perform
+appointments, access accounts, or provide medical advice. Chat messages and the clinic
+directory are sent to Gemini. Users should not include medical records, identifying details,
+credentials or payment information. These instructions are model guidance, not a guarantee
+against unsafe responses or a technical filter for sensitive data.
+
 ## Appointment cancellation requests
 
 Before deploying cancellation requests, apply

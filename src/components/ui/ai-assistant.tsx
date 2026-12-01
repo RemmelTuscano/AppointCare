@@ -219,7 +219,7 @@ export function AIAssistant() {
               {[
                 ['Suggest a clinic', 'Suggest the best available clinic for me. Ask for my location, preferred specialty, and preferred timing if needed.'],
                 ['How to book', 'How do I book, reschedule, or cancel an appointment?'],
-                ['Time slots', 'What appointment time slots are available?'],
+                ['Sessions', 'What appointment sessions are available?'],
                 ['What to bring', 'What documents should I bring to my visit?'],
                 ['Running late', 'What should I do if I am running late for my appointment?'],
                 ['Fees & payment', 'How much is a consultation and what payment methods are accepted?'],
@@ -256,7 +256,7 @@ export function AIAssistant() {
                   <Send className="w-4 h-4" />
                 </Button>
               </div>
-              <p className="mt-2 text-[11px] leading-snug text-[#4b6b58]">For guidance only, not medical advice. Confirm details with the clinic. In an emergency, call your local emergency number.</p>
+              <p className="mt-2 text-[11px] leading-snug text-[#4b6b58]">Messages are sent to Gemini. Do not share medical records, identifying details, passwords, codes, or payment information. For guidance only, not medical advice. In an emergency, call your local emergency number.</p>
             </div>
           </motion.div>
         )}
