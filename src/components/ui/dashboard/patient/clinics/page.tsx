@@ -7,11 +7,23 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { ArrowLeft, CalendarDays, CheckCircle2, CircleAlert, Clock3, MapPin, Stethoscope, UserCheck, UserRound } from 'lucide-react'
+import { Activity, ArrowLeft, Baby, Building2, CalendarDays, CheckCircle2, ChevronRight, CircleAlert, ClipboardList, Clock3, FlaskConical, HeartPulse, MapPin, PersonStanding, ScanLine, Smile, Stethoscope, UserCheck, UserRound, type LucideIcon } from 'lucide-react'
 import { getServicesBySpecialization } from '@/lib/services'
 import { calendarDateKey, clinicDateKey } from '@/lib/doctor-calendar'
 import { APPOINTMENT_SESSIONS, sessionLabel, sessionStart, type AppointmentSession } from '@/lib/appointment-session'
 import { CLINIC_TYPES, UNCLASSIFIED_CLINIC_TYPE, clinicCategory, type ClinicCategory } from '@/lib/clinic-types'
+
+const categoryDetails: Record<ClinicCategory, { icon: LucideIcon; description: string }> = {
+  'General Medicine': { icon: Stethoscope, description: 'Everyday care and consultations' },
+  Dental: { icon: Smile, description: 'Oral health and dental care' },
+  Pediatrics: { icon: Baby, description: 'Care for children and families' },
+  'OB-GYN': { icon: HeartPulse, description: 'Obstetric and gynecologic care' },
+  'Specialty Medicine': { icon: Activity, description: 'Explore specialized care' },
+  'Diagnostic Laboratory': { icon: FlaskConical, description: 'Laboratory and diagnostic services' },
+  'Medical Imaging': { icon: ScanLine, description: 'Imaging and diagnostic services' },
+  'Physical Therapy': { icon: PersonStanding, description: 'Movement and rehabilitation care' },
+  Unclassified: { icon: ClipboardList, description: 'Clinics without a listed type' },
+}
 
 type ClinicDoctor = {
   id: string
@@ -222,9 +234,9 @@ export default function PatientClinics() {
   return (
     <div className="space-y-7">
       <header>
-        <p className="text-sm font-medium text-emerald-700">Book your next visit</p>
-        <h1 className="mt-1 text-3xl font-bold text-emerald-950">Find a clinic</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Choose a verified clinic and request an appointment with an available doctor.</p>
+        <p className="text-[10px] font-bold uppercase text-primary sm:text-xs">Book your next visit</p>
+        <h1 className="mt-1 font-heading text-2xl font-medium text-foreground sm:text-3xl md:text-4xl">Find a clinic</h1>
+        <p className="mt-2 text-xs text-muted-foreground sm:text-sm">Choose a verified clinic and request an appointment with an available doctor.</p>
       </header>
 
       {message && (
@@ -242,60 +254,82 @@ export default function PatientClinics() {
       {loading && <div className="py-12 text-center text-muted-foreground">Loading clinic directory...</div>}
 
       {!loading && !message && !selectedClinic && !selectedCategory && (
-        <section aria-labelledby="clinic-categories-heading" className="space-y-4">
-          <h2 id="clinic-categories-heading" className="text-xl font-semibold text-emerald-950">Choose a clinic type</h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {categories.map((category) => (
-              <button
-                key={category}
-                type="button"
-                onClick={() => setSelectedCategory(category)}
-                className="rounded-md border border-border bg-card p-4 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-              >
-                <span className="font-semibold text-emerald-950">{category}</span>
-                <span className="mt-1 block text-sm text-muted-foreground">
-                  {clinics.filter((clinic) => clinicCategory(clinic.clinic_type) === category).length} verified clinics
-                </span>
-              </button>
-            ))}
-          </div>
+        <section aria-labelledby="clinic-categories-heading">
+          <Card>
+            <CardHeader className="px-4 py-4 sm:px-6 sm:py-5">
+              <CardTitle id="clinic-categories-heading" className="font-heading text-base text-foreground sm:text-lg">Choose a clinic type</CardTitle>
+              <p className="text-xs text-muted-foreground sm:text-sm">Select a category to explore verified clinics.</p>
+            </CardHeader>
+            <CardContent className="grid gap-3 px-4 pb-4 sm:grid-cols-2 sm:px-6 sm:pb-6 xl:grid-cols-3">
+              {categories.map((category) => {
+                const { icon: Icon, description } = categoryDetails[category]
+                const count = clinics.filter((clinic) => clinicCategory(clinic.clinic_type) === category).length
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => setSelectedCategory(category)}
+                    className="flex items-start gap-3 rounded-md border border-border/80 bg-muted/45 p-4 text-left transition-colors hover:border-primary/25 hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-card text-primary">
+                      <Icon aria-hidden="true" className="size-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-foreground">{category}</span>
+                      <span className="mt-1 block text-xs text-muted-foreground">{description}</span>
+                      <span className="mt-2 block text-xs text-muted-foreground">{count} verified clinic{count === 1 ? '' : 's'}</span>
+                    </span>
+                    <ChevronRight aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
+                  </button>
+                )
+              })}
+            </CardContent>
+          </Card>
         </section>
       )}
 
-      {!loading && !selectedClinic && selectedCategory && <section className="space-y-4">
+      {!loading && !selectedClinic && selectedCategory && <section className="space-y-5">
         <Button variant="ghost" className="px-0 text-emerald-800" onClick={() => setSelectedCategory(null)}>
           <ArrowLeft className="mr-2 size-4" /> Back to clinic types
         </Button>
-        <h2 className="text-xl font-semibold text-emerald-950">{selectedCategory}</h2>
-        <div className="flex max-h-[min(70vh,48rem)] flex-col gap-4 overflow-y-auto overflow-x-hidden pb-4 pr-2">
+        <div>
+          <h2 className="font-heading text-xl font-medium text-foreground sm:text-2xl">{selectedCategory}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{categoryClinics.length} verified clinic{categoryClinics.length === 1 ? '' : 's'} in this category</p>
+        </div>
+        <div className="grid max-h-[min(70vh,48rem)] gap-4 overflow-y-auto overflow-x-hidden pb-4 pr-2 md:grid-cols-2">
           {categoryClinics.map((clinic) => (
-            <Card key={clinic.id} className="w-full shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-xl font-bold text-emerald-950 sm:text-2xl">
-                  <Stethoscope className="w-5 h-5 text-emerald-700" />
-                  {clinic.name}
-                </CardTitle>
+            <Card key={clinic.id} className="flex h-full flex-col">
+              <CardHeader className="flex flex-row items-start gap-3 space-y-0 p-5 pb-0">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-primary"><Building2 aria-hidden="true" className="size-5" /></span>
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Verified clinic</p>
+                  <CardTitle className="mt-1 break-words font-heading text-base text-foreground sm:text-lg">{clinic.name}</CardTitle>
+                </div>
               </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <MapPin className="w-4 h-4" />
-                  {clinic.address}
+              <CardContent className="flex flex-1 flex-col gap-4 p-5">
+                <div className="flex items-start gap-2 text-sm text-muted-foreground">
+                  <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                  <span className="break-words">{clinic.address}</span>
                 </div>
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <UserCheck className="w-4 h-4" />
+                  <UserCheck aria-hidden="true" className="size-4 shrink-0" />
                   {clinic.doctors?.filter((doctor) => doctor.is_available).length || 0} doctors available
                 </div>
-
-                <Button className="w-full" disabled={!clinic.doctors?.some((doctor) => doctor.is_available)} onClick={() => loadDoctors(clinic)}>
+                <Button className="mt-auto w-full" disabled={!clinic.doctors?.some((doctor) => doctor.is_available)} onClick={() => loadDoctors(clinic)}>
                   {clinic.doctors?.some((doctor) => doctor.is_available) ? 'View clinic' : 'No doctors available'}
                 </Button>
               </CardContent>
             </Card>
           ))}
           {!message && categoryClinics.length === 0 && (
-            <Card className="w-full shrink-0">
-              <CardContent className="p-6 sm:p-8 md:p-12 text-center text-xs sm:text-sm text-muted-foreground">
-                No verified clinics are available in this category yet.
+            <Card className="w-full md:col-span-2">
+              <CardContent className="flex flex-col items-center p-8 text-center sm:p-12">
+                <span className="flex size-10 items-center justify-center rounded-md bg-muted text-primary"><Building2 aria-hidden="true" className="size-5" /></span>
+                <p className="mt-4 font-heading text-base font-semibold text-foreground">No clinics here yet</p>
+                <p className="mt-1 text-sm text-muted-foreground">No verified clinics are available in this category yet.</p>
+                <Button variant="outline" className="mt-5" onClick={() => setSelectedCategory(null)}>
+                  Explore other types <ChevronRight aria-hidden="true" className="ml-1 size-4" />
+                </Button>
               </CardContent>
             </Card>
           )}
