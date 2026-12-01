@@ -177,6 +177,8 @@ creation time, and entries without a recorded service are counted separately.
 Clinic and patient appointment lists display 10 loaded records per page after filtering;
 their history pages retrieve 10 records per page from the database. Main-list pagination
 does not increase the number of records fetched or bypass database response limits.
+User appointments can be filtered by status; search and pagination apply within the selected
+status. The separate appointment history remains available.
 
 Patient email addresses and phone numbers are masked in clinic appointment responses and
 admin user views. Clinic appointment searches use the displayed masked email, not the full

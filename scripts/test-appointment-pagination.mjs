@@ -75,14 +75,16 @@ test('appointment lists paginate after filtering and reset the page when search 
     '@/lib/schedule-id': scheduleId, '@/lib/doctor-calendar': calendar, '@/lib/appointment-session': sessions,
   })
   const rows = Array.from({ length: 21 }, (_, index) => ({
-    id: `${index}`.padStart(8, '0'), status: 'confirmed', scheduled_at: '2099-12-01T00:00:00Z',
+    id: `${index}`.padStart(8, '0'), status: index === 11 ? 'pending' : index === 12 ? 'cancelled' : index === 13 ? 'completed' : 'confirmed', scheduled_at: '2099-12-01T00:00:00Z',
     patient: { full_name: index === 15 ? 'Unique patient' : 'Patient', email: null },
     clinic: { name: index === 15 ? 'Unique clinic' : 'Clinic', address: 'Address' },
     doctor: index === 0 ? { name: 'Dr. Abrera', specialization: 'Family Medicine', is_available: true }
       : index === 1 ? { name: 'Cruz', specialization: null, is_available: true } : null,
+    cancellation_request_status: index === 0 ? 'pending' : null,
   }))
   const Input = () => null
   const Pager = () => null
+  const TabsRoot = () => null
   const component = () => null
   const icons = new Proxy({}, { get: () => component })
 
@@ -115,7 +117,7 @@ test('appointment lists paginate after filtering and reset the page when search 
       react,
       'react/jsx-runtime': nodeRequire('react/jsx-runtime'),
       'next/link': { default: component },
-      '@base-ui/react/tabs': { Tabs: { Root: component, List: component, Tab: component, Panel: component } },
+      '@base-ui/react/tabs': { Tabs: { Root: TabsRoot, List: component, Tab: component, Panel: component } },
       'lucide-react': icons,
       'date-fns': nodeRequire('date-fns'),
       '@/lib/supabase/client': { createClient: () => ({}) },
@@ -158,5 +160,40 @@ test('appointment lists paginate after filtering and reset the page when search 
     assert.equal(pager.props.page, 1)
     assert.equal(pager.props.items.length, 1)
     assert.equal(pager.props.items[0].id, rows[15].id)
+    if (role === 'patient') {
+      const tabs = find(tree, TabsRoot)[0]
+      tabs.props.onValueChange('pending')
+      tree = render()
+      assert.equal(find(tree, Pager)[0].props.total, 0)
+      assert.match(text(tree), /Try another Schedule ID/)
+
+      find(tree, Input).find((input) => input.props.placeholder?.includes('Search by SCH-'))
+        .props.onChange({ target: { value: '' } })
+      tree = render()
+      assert.deepEqual(Array.from(find(tree, Pager)[0].props.items, (item) => item.id), [rows[11].id])
+
+      for (const [status, row] of [['cancelled', rows[12]], ['completed', rows[13]]]) {
+        find(tree, TabsRoot)[0].props.onValueChange(status)
+        tree = render()
+        assert.deepEqual(Array.from(find(tree, Pager)[0].props.items, (item) => item.id), [row.id])
+      }
+
+      find(tree, TabsRoot)[0].props.onValueChange('confirmed')
+      tree = render()
+      assert.match(text(tree), /Your cancellation request is awaiting clinic review/)
+      assert.equal(find(tree, Pager)[0].props.items[0].id, rows[0].id)
+      find(tree, Pager)[0].props.onPageChange(2)
+      tree = render()
+      assert.equal(find(tree, Pager)[0].props.page, 2)
+      find(tree, TabsRoot)[0].props.onValueChange('all')
+      tree = render()
+      assert.equal(find(tree, Pager)[0].props.page, 1)
+      assert.equal(find(tree, Pager)[0].props.total, rows.length)
+
+      rows[11].status = 'confirmed'
+      find(tree, TabsRoot)[0].props.onValueChange('pending')
+      tree = render()
+      assert.match(text(tree), /No pending appointments to show/)
+    }
   }
 })

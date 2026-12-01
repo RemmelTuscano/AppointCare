@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useState, type FormEvent } from 'react'
 import Link from 'next/link'
+import { Tabs } from '@base-ui/react/tabs'
 import { createClient } from '@/lib/supabase/client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -44,11 +45,22 @@ type PatientAppointment = {
   doctor: { id: string; name: string; specialization: string | null; is_available: boolean } | null
 }
 
+type AppointmentStatusFilter = 'all' | PatientAppointment['status']
+
+const STATUS_TABS: { value: AppointmentStatusFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'confirmed', label: 'Confirmed' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'cancelled', label: 'Cancelled' },
+]
+
 export default function PatientAppointments() {
   const [appointments, setAppointments] = useState<PatientAppointment[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
+  const [statusFilter, setStatusFilter] = useState<AppointmentStatusFilter>('all')
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [expandedAppointmentId, setExpandedAppointmentId] = useState<string | null>(null)
   const [cancellationAppointment, setCancellationAppointment] = useState<PatientAppointment | null>(null)
@@ -131,6 +143,7 @@ export default function PatientAppointments() {
   }
 
   const filteredAppointments = appointments.filter((apt) => {
+    if (statusFilter !== 'all' && apt.status !== statusFilter) return false
     const scheduleId = formatScheduleId(apt.id).toLowerCase()
     const clinicName = apt.clinic?.name?.toLowerCase() || ''
     const doctorName = apt.doctor?.name?.toLowerCase() || ''
@@ -148,7 +161,7 @@ export default function PatientAppointments() {
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-sm font-medium text-emerald-700">Your care schedule</p>
-          <h1 className="mt-1 text-3xl font-bold text-emerald-950">Current appointments</h1>
+          <h1 className="mt-1 text-3xl font-bold text-emerald-950">My appointments</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             Review your schedule reference numbers, confirmed visits, and status updates managed by your clinic.
           </p>
@@ -157,7 +170,7 @@ export default function PatientAppointments() {
         <div className="relative w-full sm:w-72">
           <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
           <Input
-            placeholder="Search by SCH- ID or clinic..."
+            placeholder="Search by SCH- ID, clinic or doctor..."
             value={searchQuery}
             onChange={(e) => { setSearchQuery(e.target.value); setPage(1) }}
             className="pl-9"
@@ -167,6 +180,25 @@ export default function PatientAppointments() {
 
       <Button asChild variant="outline"><Link href="/patient/appointments/history">View appointment history</Link></Button>
 
+      <Tabs.Root value={statusFilter} onValueChange={(value) => {
+        const selected = STATUS_TABS.find((tab) => tab.value === value)
+        if (selected) {
+          setStatusFilter(selected.value)
+          setPage(1)
+          setExpandedAppointmentId(null)
+        }
+      }}>
+        <Tabs.List aria-label="Filter appointments by status" className="mb-4 flex flex-wrap gap-1 rounded-md bg-muted p-1">
+          {STATUS_TABS.map((tab) => (
+            <Tabs.Tab key={tab.value} value={tab.value} className="rounded-sm px-3 py-2 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[active]:bg-background data-[active]:text-foreground data-[active]:shadow-sm">
+              {tab.label}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+        {STATUS_TABS.map((tab) => (
+          <Tabs.Panel key={tab.value} value={tab.value}>
+            {statusFilter === tab.value && (
+              <>
       <div className="grid gap-4">
         {pageInfo.items.map((apt) => {
           const scheduleId = formatScheduleId(apt.id)
@@ -358,13 +390,22 @@ export default function PatientAppointments() {
               <CalendarDays className="mx-auto mb-4 size-12 text-emerald-200" />
               <p>No appointments found</p>
               <p className="mt-1 text-sm">
-                {searchQuery ? 'Try searching for a different Schedule ID or clinic.' : 'Browse clinics to request your first appointment.'}
+                {searchQuery.trim()
+                  ? 'Try another Schedule ID, clinic, or doctor, or select a different status.'
+                  : statusFilter === 'all'
+                    ? 'Browse clinics to request your first appointment.'
+                    : `No ${tab.label.toLowerCase()} appointments to show.`}
               </p>
             </CardContent>
           </Card>
         )}
       </div>
       <AppointmentPagination {...pageInfo} onPageChange={setPage} />
+              </>
+            )}
+          </Tabs.Panel>
+        ))}
+      </Tabs.Root>
       <Dialog open={cancellationAppointment !== null} onOpenChange={(open) => {
         if (!open && !submittingCancellation) setCancellationAppointment(null)
       }}>

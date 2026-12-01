@@ -339,8 +339,11 @@ export default function PatientClinics() {
 
       {!loading && selectedClinic && (
         <section className="space-y-5 sm:space-y-6">
-          <Button variant="ghost" className="px-0 h-9 sm:h-10 text-xs sm:text-sm text-emerald-800 hover:bg-transparent hover:text-emerald-950" onClick={() => setSelectedClinic(null)}>
-            <ArrowLeft className="mr-2 size-3 sm:size-4" /> Back to clinics
+          <Button variant="outline" size="lg" className="gap-2.5 px-3 text-primary" onClick={() => setSelectedClinic(null)}>
+            <span className="flex size-7 items-center justify-center rounded-md bg-primary/10">
+              <ArrowLeft aria-hidden="true" className="size-4" />
+            </span>
+            Back to clinics
           </Button>
 
           <div className="border-b border-emerald-100 pb-4 sm:pb-5">
