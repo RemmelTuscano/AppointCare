@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { historyPage, loadAppointmentHistory } from '@/lib/appointment-history'
 import { formatScheduleId } from '@/lib/schedule-id'
+import { formatDoctorName } from '@/lib/doctor-name'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -55,7 +56,7 @@ export async function AppointmentHistory({ role, page: pageParam }: {
                 </div>
                 <p className="text-sm text-muted-foreground">
                   <HistoryTime value={appointment.scheduled_at} />
-                  {' · '}{appointment.doctor?.name ? `Dr. ${appointment.doctor.name}` : 'Doctor not assigned'}
+                  {' · '}{formatDoctorName(appointment.doctor?.name, 'Doctor not assigned')}
                   {appointment.doctor?.specialization ? ` (${appointment.doctor.specialization})` : ''}
                 </p>
                 <p className="text-sm text-foreground"><span className="font-semibold">Service: </span>{appointment.service || 'Not recorded'}</p>

@@ -25,6 +25,7 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { formatScheduleId } from '@/lib/schedule-id'
+import { formatDoctorName } from '@/lib/doctor-name'
 import { getAppointmentPage } from '@/lib/appointment-pagination'
 import { AppointmentPagination } from '@/components/ui/dashboard/appointment-pagination'
 
@@ -227,7 +228,7 @@ export default function PatientAppointments() {
                     <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
                       <span className="flex items-center gap-1.5 font-medium text-emerald-900">
                         <Stethoscope className="size-4 text-emerald-700" />
-                        Dr. {apt.doctor?.name || 'To be assigned'}
+                        {formatDoctorName(apt.doctor?.name, 'To be assigned')}
                         {apt.doctor?.specialization ? ` (${apt.doctor.specialization})` : ''}
                       </span>
                       <span className="flex items-center gap-1.5">
@@ -254,7 +255,7 @@ export default function PatientAppointments() {
                           <TriangleAlert className="size-4.5 shrink-0 text-amber-700 mt-0.5" />
                           <div className="space-y-1">
                             <p className="font-semibold text-amber-950">
-                              Dr. {apt.doctor?.name || 'Doctor'} is currently unavailable.
+                              {formatDoctorName(apt.doctor?.name, 'Doctor')} is currently unavailable.
                             </p>
                             <p className="text-xs text-amber-800 leading-relaxed">
                               Your clinic manages all schedule adjustments and will reassign an available doctor or reschedule your visit shortly. You will receive an automated Email &amp; SMS notification as soon as the updated schedule is confirmed.
@@ -321,7 +322,7 @@ export default function PatientAppointments() {
                       <div>
                         <dt className="text-xs font-semibold uppercase text-muted-foreground">Doctor</dt>
                         <dd className="mt-1 text-sm text-foreground">
-                          {apt.doctor?.name ? `Dr. ${apt.doctor.name}` : 'To be assigned'}
+                          {formatDoctorName(apt.doctor?.name, 'To be assigned')}
                           {apt.doctor?.specialization ? ` · ${apt.doctor.specialization}` : ''}
                         </dd>
                       </div>

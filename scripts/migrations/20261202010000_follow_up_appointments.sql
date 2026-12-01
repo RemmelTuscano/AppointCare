@@ -34,4 +34,6 @@ create trigger validate_follow_up_appointment
   before insert or update of follow_up_of, clinic_id, patient_id on public.appointments
   for each row execute function public.validate_follow_up_appointment();
 
+notify pgrst, 'reload schema';
+
 commit;

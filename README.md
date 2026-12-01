@@ -123,6 +123,22 @@ appointment in the Done tab. It creates a separate confirmed appointment with a 
 linked to the completed visit, which remains in history. The doctor must offer the original
 service and be available on the selected date; the session capacity still applies.
 
+If follow-up creation reports that `follow_up_of` is missing from the schema cache, verify
+that the migration was applied to the Supabase project used by the app. In its SQL Editor,
+check for the column and validation trigger:
+
+```sql
+select column_name from information_schema.columns
+where table_schema = 'public' and table_name = 'appointments' and column_name = 'follow_up_of';
+
+select tgname from pg_trigger
+where tgrelid = 'public.appointments'::regclass
+  and tgname = 'validate_follow_up_appointment' and not tgisinternal;
+```
+
+If either is absent, apply the complete migration, not just the column. If both are present,
+run `notify pgrst, 'reload schema';` in the SQL Editor and retry after the cache reloads.
+
 ## Appointment sessions
 
 Apply `scripts/migrations/20261201000000_doctor_unavailable_dates.sql` first, then

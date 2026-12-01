@@ -26,6 +26,7 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { formatScheduleId } from '@/lib/schedule-id'
+import { formatDoctorName } from '@/lib/doctor-name'
 import { describeNotificationStatus, notificationsAccepted } from '@/lib/notification-status'
 import { filterClinicAppointments, type ClinicAppointmentStatusFilter } from '@/lib/clinic-appointment-filters'
 import { calendarDateKey, clinicDateKey } from '@/lib/doctor-calendar'
@@ -509,7 +510,7 @@ export default function ClinicAppointments() {
                     <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
                       <span className="flex items-center gap-1.5 font-medium text-emerald-900">
                         <Stethoscope className="size-4 text-emerald-700" />
-                        Dr. {apt.doctor?.name || 'Unassigned'}
+                        {formatDoctorName(apt.doctor?.name, 'Unassigned')}
                         {apt.doctor?.specialization ? ` (${apt.doctor.specialization})` : ''}
                       </span>
                       <span className="flex items-center gap-1.5">
@@ -544,7 +545,7 @@ export default function ClinicAppointments() {
                         <div className="flex items-center gap-2">
                           <TriangleAlert className="size-4 shrink-0 text-amber-700" />
                           <span>
-                            <strong>Dr. {apt.doctor?.name}</strong> is currently marked unavailable. You can click <strong>Reschedule / Reassign</strong> to shift this appointment to another doctor or time.
+                            <strong>{formatDoctorName(apt.doctor?.name, 'The doctor')}</strong> is currently marked unavailable. You can click <strong>Reschedule / Reassign</strong> to shift this appointment to another doctor or time.
                           </span>
                         </div>
                       </div>
@@ -740,7 +741,7 @@ export default function ClinicAppointments() {
                       }`}
                     >
                       <div className="flex items-center justify-between w-full">
-                        <span className="truncate">Dr. {doc.name}</span>
+                        <span className="truncate">{formatDoctorName(doc.name, 'Doctor')}</span>
                         {doc.is_available ? (
                           <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">Available</span>
                         ) : (

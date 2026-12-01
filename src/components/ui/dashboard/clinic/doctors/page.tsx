@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { notificationsAccepted } from '@/lib/notification-status'
+import { formatDoctorName } from '@/lib/doctor-name'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -162,7 +163,7 @@ export default function ClinicDoctors() {
     }
 
     if (count) {
-      setMessage(`Dr. ${doctorToDelete.name} has ${count} pending or confirmed appointment${count === 1 ? '' : 's'}. Reassign or reschedule them before deleting this doctor.`)
+      setMessage(`${formatDoctorName(doctorToDelete.name, 'Doctor')} has ${count} pending or confirmed appointment${count === 1 ? '' : 's'}. Reassign or reschedule them before deleting this doctor.`)
       setDoctorToDelete(null)
       setIsDeleting(false)
       return
@@ -178,7 +179,7 @@ export default function ClinicDoctors() {
       setMessage('We could not delete this doctor. Please try again.')
     } else {
       setDoctors((current) => current.filter((doctor) => doctor.id !== doctorToDelete.id))
-      setMessage(`Dr. ${doctorToDelete.name} was removed from your clinic.`)
+      setMessage(`${formatDoctorName(doctorToDelete.name, 'Doctor')} was removed from your clinic.`)
     }
 
     setDoctorToDelete(null)
@@ -231,19 +232,19 @@ export default function ClinicDoctors() {
             if (notificationsAccepted(result)) acceptedCount++
           }
 
-          setMessage(`Dr. ${targetDoctor.name} marked unavailable. Email and SMS were accepted by their providers for ${acceptedCount} of ${affectedApts.length} affected patient(s); delivery is not confirmed. Other channels may have been skipped or failed.`)
+          setMessage(`${formatDoctorName(targetDoctor.name, 'Doctor')} marked unavailable. Email and SMS were accepted by their providers for ${acceptedCount} of ${affectedApts.length} affected patient(s); delivery is not confirmed. Other channels may have been skipped or failed.`)
           setUpdatingDoctorId(null)
           return
         }
       } catch (err) {
         console.warn('Could not complete automated patient alerts:', err)
-        setMessage(`Dr. ${targetDoctor.name} was marked unavailable, but some patient alerts could not be sent. Please check the appointments.`)
+        setMessage(`${formatDoctorName(targetDoctor.name, 'Doctor')} was marked unavailable, but some patient alerts could not be sent. Please check the appointments.`)
         setUpdatingDoctorId(null)
         return
       }
-      setMessage(`Dr. ${targetDoctor.name} marked unavailable. No active upcoming appointments were affected.`)
+      setMessage(`${formatDoctorName(targetDoctor.name, 'Doctor')} marked unavailable. No active upcoming appointments were affected.`)
     } else {
-      setMessage(`Dr. ${targetDoctor?.name || 'Doctor'} marked available for patient booking.`)
+      setMessage(`${formatDoctorName(targetDoctor?.name, 'Doctor')} marked available for patient booking.`)
     }
 
     setUpdatingDoctorId(null)
@@ -360,7 +361,7 @@ export default function ClinicDoctors() {
               <DialogTitle>Delete doctor?</DialogTitle>
             </DialogHeader>
             <p className="py-4 text-sm text-muted-foreground">
-              Remove Dr. {doctorToDelete?.name} from your clinic? This cannot be undone. Doctors with pending or confirmed appointments cannot be deleted.
+              Remove {formatDoctorName(doctorToDelete?.name, 'this doctor')} from your clinic? This cannot be undone. Doctors with pending or confirmed appointments cannot be deleted.
             </p>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="outline" disabled={isDeleting} onClick={() => setDoctorToDelete(null)}>Cancel</Button>

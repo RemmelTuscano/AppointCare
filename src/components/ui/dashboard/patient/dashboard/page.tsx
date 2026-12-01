@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Calendar, MapPin, Stethoscope, Clock, CheckCircle, Hash, type LucideIcon } from 'lucide-react'
 import { formatAppointmentSession } from '@/lib/appointment-session'
 import { formatScheduleId } from '@/lib/schedule-id'
+import { formatDoctorName } from '@/lib/doctor-name'
 
 type Appointment = {
   id: string
@@ -72,7 +73,7 @@ export default function PatientDashboard() {
                   </div>
                   <p className="text-[10px] sm:text-xs text-gray-500 mt-1">{formatAppointmentSession(apt.scheduled_at)}</p>
                   <p className="mt-1 flex items-center gap-2 text-[10px] sm:text-xs text-gray-600">
-                    <Stethoscope className="h-3 w-3 sm:h-4 sm:w-4 text-primary flex-shrink-0" /> Dr. {apt.doctor?.name || 'To be assigned'}
+                    <Stethoscope className="h-3 w-3 sm:h-4 sm:w-4 text-primary flex-shrink-0" /> {formatDoctorName(apt.doctor?.name, 'To be assigned')}
                   </p>
                   <p className="flex items-center gap-2 text-[10px] sm:text-xs text-gray-600">
                     <MapPin className="h-3 w-3 sm:h-4 sm:w-4 text-[#ba704d] flex-shrink-0" /> {apt.clinic?.address}

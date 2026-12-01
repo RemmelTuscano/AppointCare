@@ -113,6 +113,14 @@ test('follow-ups require clinic ownership and create a separate appointment only
   assert.equal((await POST(request())).status, 409)
   insertError = { code: 'P0001', message: 'Follow-up requires a completed appointment' }
   assert.equal((await POST(request())).status, 409)
+  insertError = { code: 'PGRST204', message: "Could not find the 'follow_up_of' column of 'appointments' in the schema cache" }
+  const missingSchema = await POST(request())
+  assert.equal(missingSchema.status, 503)
+  assert.match(missingSchema.body.error, /administrator.*database/)
+  insertError = { code: '42703', message: 'column appointments.follow_up_of does not exist' }
+  assert.equal((await POST(request())).status, 503)
+  insertError = { code: 'PGRST204', message: "Could not find the 'notes' column of 'appointments' in the schema cache" }
+  assert.equal((await POST(request())).status, 500)
   assert.equal(inserted, null)
   assert.equal(notifications, 0)
   insertError = null

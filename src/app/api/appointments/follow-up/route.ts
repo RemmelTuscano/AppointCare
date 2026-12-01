@@ -85,6 +85,11 @@ export async function POST(request: Request) {
     notes: reason || null, follow_up_of: original.id,
   }).select('id, patient_id, clinic_id, doctor_id, scheduled_at, status, service, notes, follow_up_of').single()
   if (insertError || !appointment) {
+    if (insertError && ['PGRST204', '42703'].includes(insertError.code) &&
+        insertError.message.includes('follow_up_of') && insertError.message.includes('appointments')) {
+      console.error('Follow-up database schema is missing or stale. Apply the follow-up migration and reload the schema cache:', insertError.message)
+      return NextResponse.json({ error: 'Follow-up scheduling is temporarily unavailable. Please contact your administrator to update the database.' }, { status: 503 })
+    }
     if (insertError?.code === 'P0001') {
       if (insertError.message.includes('Doctor is unavailable on the selected date')) return NextResponse.json({ error: 'Doctor is unavailable on the selected date.' }, { status: 409 })
       if (insertError.message.includes('Appointment session is full')) return NextResponse.json({ error: 'This clinic session is fully booked.' }, { status: 409 })

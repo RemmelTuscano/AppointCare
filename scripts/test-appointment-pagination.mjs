@@ -78,7 +78,8 @@ test('appointment lists paginate after filtering and reset the page when search 
     id: `${index}`.padStart(8, '0'), status: 'confirmed', scheduled_at: '2099-12-01T00:00:00Z',
     patient: { full_name: index === 15 ? 'Unique patient' : 'Patient', email: null },
     clinic: { name: index === 15 ? 'Unique clinic' : 'Clinic', address: 'Address' },
-    doctor: null,
+    doctor: index === 0 ? { name: 'Dr. Abrera', specialization: 'Family Medicine', is_available: true }
+      : index === 1 ? { name: 'Cruz', specialization: null, is_available: true } : null,
   }))
   const Input = () => null
   const Pager = () => null
@@ -89,6 +90,13 @@ test('appointment lists paginate after filtering and reset the page when search 
     if (Array.isArray(node)) return node.flatMap((child) => find(child, type))
     if (!node || typeof node !== 'object') return []
     return [...(node.type === type ? [node] : []), ...find(node.props?.children, type)]
+  }
+
+  function text(node) {
+    if (Array.isArray(node)) return node.map(text).join('')
+    if (typeof node === 'string' || typeof node === 'number') return String(node)
+    if (!node || typeof node !== 'object') return ''
+    return text(node.props?.children)
   }
 
   for (const role of ['clinic', 'patient']) {
@@ -121,6 +129,7 @@ test('appointment lists paginate after filtering and reset the page when search 
       '@/components/ui/dashboard/appointment-pagination': { AppointmentPagination: Pager },
       '@/lib/appointment-pagination': { getAppointmentPage },
       '@/lib/schedule-id': scheduleId,
+      '@/lib/doctor-name': load('src/lib/doctor-name.ts'),
       '@/lib/doctor-calendar': calendar,
       '@/lib/appointment-session': sessions,
       '@/lib/clinic-appointment-filters': filters,
@@ -132,6 +141,9 @@ test('appointment lists paginate after filtering and reset the page when search 
     const page = load(source, mocks).default
     const render = () => { index = 0; return page() }
     let tree = render()
+    assert.match(text(tree), /Dr\. Abrera \(Family Medicine\)/)
+    assert.match(text(tree), /Dr\. Cruz/)
+    assert.doesNotMatch(text(tree), /Dr\. Dr\./)
     let pager = find(tree, Pager)[0]
     assert.equal(pager.props.items.length, 10)
     pager.props.onPageChange(2)

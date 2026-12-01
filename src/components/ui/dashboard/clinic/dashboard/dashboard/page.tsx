@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Calendar, CheckCircle, Clock, Hash, UserRound, type LucideIcon } from 'lucide-react'
 import { formatScheduleId } from '@/lib/schedule-id'
+import { formatDoctorName } from '@/lib/doctor-name'
 import { getClinicDailyConfirmedAppointments } from '@/lib/clinic-appointment-filters'
 import { formatAppointmentSession, sessionForDate, sessionLabel } from '@/lib/appointment-session'
 
@@ -115,7 +116,7 @@ export default function ClinicDashboard() {
                     <p className="text-xs sm:text-sm font-semibold text-emerald-950">{appointment.patient?.full_name || 'Patient'}</p>
                   </div>
                   <p className="text-[10px] sm:text-xs text-gray-500 mt-1">{sessionLabel(sessionForDate(new Date(appointment.scheduled_at)))}</p>
-                  <p className="mt-1 flex items-center gap-2 text-[10px] sm:text-xs text-gray-600"><UserRound className="size-3 sm:size-4 flex-shrink-0" /> Dr. {appointment.doctor?.name || 'Unassigned'}</p>
+                  <p className="mt-1 flex items-center gap-2 text-[10px] sm:text-xs text-gray-600"><UserRound className="size-3 sm:size-4 flex-shrink-0" /> {formatDoctorName(appointment.doctor?.name, 'Unassigned')}</p>
                   <p className="mt-1 text-[10px] sm:text-xs text-gray-600">Service: {appointment.service || 'Not recorded'}</p>
                   {appointment.notes && <p className="mt-1 text-[10px] sm:text-xs text-gray-600">{appointment.notes}</p>}
                 </div>
