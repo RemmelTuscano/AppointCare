@@ -210,7 +210,7 @@ export default function ClinicDoctors() {
       try {
         const { data: affectedApts } = await supabase
           .from('appointments')
-          .select('id, scheduled_at, patient:profiles(id, full_name, email, phone), clinic:clinics(name, address)')
+          .select('id')
           .eq('doctor_id', id)
           .in('status', ['pending', 'confirmed'])
           .gte('scheduled_at', new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString())

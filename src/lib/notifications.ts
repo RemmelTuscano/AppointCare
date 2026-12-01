@@ -14,7 +14,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 export { formatScheduleId }
 
 export interface NotificationPayload {
-  type: 'created' | 'confirmed' | 'rescheduled' | 'doctor_unavailable' | 'cancelled' | 'reminder'
+  type: 'created' | 'confirmed' | 'rescheduled' | 'follow_up' | 'doctor_unavailable' | 'cancelled' | 'reminder'
   appointmentId: string
   patientEmail?: string | null
   patientPhone?: string | null
@@ -113,7 +113,8 @@ export async function dispatchAutomatedNotifications(
       break
 
     case 'rescheduled':
-      emailSubject = `Appointment Rescheduled [${scheduleId}] - ${payload.clinicName || 'AppointCare'}`
+    case 'follow_up':
+      emailSubject = `${payload.type === 'follow_up' ? 'Follow-up Appointment Confirmed' : 'Appointment Rescheduled'} [${scheduleId}] - ${payload.clinicName || 'AppointCare'}`
       emailHtml = getRescheduledEmailHtml({
         scheduleId,
         patientName: payload.patientName,
@@ -124,6 +125,7 @@ export async function dispatchAutomatedNotifications(
         oldScheduledAt: payload.oldScheduledAt,
         scheduledAt: payload.scheduledAt,
         reason: payload.reason,
+        isFollowUp: payload.type === 'follow_up',
       })
       break
 
@@ -235,6 +237,9 @@ export async function dispatchAutomatedNotifications(
     } else if (payload.type === 'rescheduled') {
       patientTitle = `Appointment Rescheduled (${scheduleId})`
       patientMsg = `Your appointment with ${formatDoctorName(payload.doctorName, 'the doctor')} at ${payload.clinicName || 'the clinic'} is updated.`
+    } else if (payload.type === 'follow_up') {
+      patientTitle = `Follow-up Appointment Confirmed (${scheduleId})`
+      patientMsg = `Your follow-up appointment with ${formatDoctorName(payload.doctorName, 'the doctor')} at ${payload.clinicName || 'the clinic'} is confirmed.`
     } else if (payload.type === 'cancelled') {
       patientTitle = `Appointment Cancelled (${scheduleId})`
       patientMsg = `Your appointment at ${payload.clinicName || 'the clinic'} was cancelled.`
@@ -249,11 +254,11 @@ export async function dispatchAutomatedNotifications(
     }
   }
 
-  if (payload.clinicUserId && (payload.type === 'created' || payload.type === 'rescheduled')) {
+  if (payload.clinicUserId && (payload.type === 'created' || payload.type === 'rescheduled' || payload.type === 'follow_up')) {
     result.inAppNotifications.push({
       userId: payload.clinicUserId,
-      title: payload.type === 'created' ? `New Booking Request (${scheduleId})` : `Appointment Rescheduled (${scheduleId})`,
-      message: `${payload.patientName || payload.patientEmail || 'A patient'} ${payload.type === 'created' ? 'requested an appointment' : 'rescheduled their appointment'} (Ref: ${scheduleId}).`,
+      title: payload.type === 'created' ? `New Booking Request (${scheduleId})` : payload.type === 'follow_up' ? `Follow-up Appointment Confirmed (${scheduleId})` : `Appointment Rescheduled (${scheduleId})`,
+      message: `${payload.patientName || 'A patient'} ${payload.type === 'created' ? 'requested an appointment' : payload.type === 'follow_up' ? 'has a follow-up appointment scheduled' : 'rescheduled their appointment'} (Ref: ${scheduleId}).`,
     })
   }
 

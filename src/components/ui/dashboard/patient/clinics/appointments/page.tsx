@@ -25,6 +25,8 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { formatScheduleId } from '@/lib/schedule-id'
+import { getAppointmentPage } from '@/lib/appointment-pagination'
+import { AppointmentPagination } from '@/components/ui/dashboard/appointment-pagination'
 
 type PatientAppointment = {
   id: string
@@ -44,6 +46,7 @@ type PatientAppointment = {
 export default function PatientAppointments() {
   const [appointments, setAppointments] = useState<PatientAppointment[]>([])
   const [searchQuery, setSearchQuery] = useState('')
+  const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [expandedAppointmentId, setExpandedAppointmentId] = useState<string | null>(null)
@@ -134,6 +137,8 @@ export default function PatientAppointments() {
     if (!q) return true
     return scheduleId.includes(q) || clinicName.includes(q) || doctorName.includes(q)
   })
+  const pageInfo = getAppointmentPage(filteredAppointments, page)
+  if (page !== pageInfo.page) setPage(pageInfo.page)
 
   if (loading) return <div className="py-12 text-center text-muted-foreground">Loading appointments...</div>
 
@@ -153,7 +158,7 @@ export default function PatientAppointments() {
           <Input
             placeholder="Search by SCH- ID or clinic..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { setSearchQuery(e.target.value); setPage(1) }}
             className="pl-9"
           />
         </div>
@@ -162,7 +167,7 @@ export default function PatientAppointments() {
       <Button asChild variant="outline"><Link href="/patient/appointments/history">View appointment history</Link></Button>
 
       <div className="grid gap-4">
-        {filteredAppointments.map((apt) => {
+        {pageInfo.items.map((apt) => {
           const scheduleId = formatScheduleId(apt.id)
           const isDoctorUnavailable = apt.doctor && apt.doctor.is_available === false && apt.status !== 'cancelled' && apt.status !== 'completed'
           const isDetailsOpen = expandedAppointmentId === apt.id
@@ -358,6 +363,7 @@ export default function PatientAppointments() {
           </Card>
         )}
       </div>
+      <AppointmentPagination {...pageInfo} onPageChange={setPage} />
       <Dialog open={cancellationAppointment !== null} onOpenChange={(open) => {
         if (!open && !submittingCancellation) setCancellationAppointment(null)
       }}>

@@ -150,9 +150,13 @@ export function getRescheduledEmailHtml({
   oldScheduledAt,
   scheduledAt,
   reason,
-}: EmailBaseProps & { oldScheduledAt?: string | Date; reason?: string | null }) {
+  isFollowUp = false,
+}: EmailBaseProps & { oldScheduledAt?: string | Date; reason?: string | null; isFollowUp?: boolean }) {
   const formattedSession = formatAppointmentSession(scheduledAt)
   const formattedOld = oldScheduledAt ? formatAppointmentSession(oldScheduledAt) : null
+  const safeReason = reason?.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[character]!)
 
   return `
 <!DOCTYPE html>
@@ -165,19 +169,19 @@ export function getRescheduledEmailHtml({
   <div class="container">
     <div class="header" style="background: linear-gradient(135deg, #3730a3 0%, #1e1b4b 100%);">
       <h1 class="logo">AppointCare</h1>
-      <p class="tagline" style="color: #c7d2fe;">Appointment Reschedule Notice</p>
+      <p class="tagline" style="color: #c7d2fe;">${isFollowUp ? 'Follow-up Appointment Notice' : 'Appointment Reschedule Notice'}</p>
     </div>
     <div class="body-content">
       <div style="text-align: center; margin-bottom: 16px;">
-        <span class="badge badge-rescheduled">Rescheduled</span>
+        <span class="badge badge-rescheduled">${isFollowUp ? 'Follow-up Confirmed' : 'Rescheduled'}</span>
       </div>
 
       <h2 style="font-size: 20px; color: #1e1b4b; margin-top: 0; text-align: center;">
-        Your Appointment Has Been Successfully Rescheduled
+        ${isFollowUp ? 'Your Follow-up Appointment Is Confirmed' : 'Your Appointment Has Been Successfully Rescheduled'}
       </h2>
 
       <p>Hello <strong>${patientName || 'Valued Patient'}</strong>,</p>
-      <p>Your appointment with <strong>${clinicName || 'the clinic'}</strong> has been updated with a new session.</p>
+      <p>${isFollowUp ? 'Your follow-up appointment' : 'Your appointment'} with <strong>${clinicName || 'the clinic'}</strong> ${isFollowUp ? 'has been scheduled for the session below.' : 'has been updated with a new session.'}</p>
 
       <div class="schedule-box" style="background: #eef2ff; border-color: #6366f1;">
         <div class="schedule-label" style="color: #4338ca;">Schedule Reference Number</div>
@@ -189,13 +193,13 @@ export function getRescheduledEmailHtml({
           <td class="label-cell">Schedule ID</td>
           <td class="value-cell" style="font-family: monospace; color: #4338ca;">${scheduleId}</td>
         </tr>
-        ${formattedOld ? `
+        ${formattedOld && !isFollowUp ? `
         <tr>
           <td class="label-cell">Previous Schedule</td>
           <td class="value-cell" style="text-decoration: line-through; color: #94a3b8;">${formattedOld}</td>
         </tr>` : ''}
         <tr>
-          <td class="label-cell">New date &amp; session</td>
+          <td class="label-cell">${isFollowUp ? 'Date &amp; session' : 'New date &amp; session'}</td>
           <td class="value-cell" style="color: #047857;">${formattedSession}</td>
         </tr>
         <tr>
@@ -211,10 +215,10 @@ export function getRescheduledEmailHtml({
           <td class="label-cell">Address</td>
           <td class="value-cell">${clinicAddress}</td>
         </tr>` : ''}
-        ${reason ? `
+        ${safeReason ? `
         <tr>
-          <td class="label-cell">Reschedule Reason</td>
-          <td class="value-cell">${reason}</td>
+          <td class="label-cell">${isFollowUp ? 'Note from clinic' : 'Reschedule Reason'}</td>
+          <td class="value-cell">${safeReason}</td>
         </tr>` : ''}
       </table>
     </div>

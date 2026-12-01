@@ -33,6 +33,8 @@ function session(user, error = null) {
   return { auth: { getUser: async () => ({ data: { user }, error }) } }
 }
 
+const privacyMasking = loadModule('src/lib/privacy-masking.ts', {})
+
 test('admin access requires verified server-controlled metadata', async () => {
   const admin = { privileged: true }
   let user = null
@@ -75,7 +77,11 @@ test('clinic appointments require authentication and ownership before querying d
         assert.equal(column, 'clinic_id')
         queriedClinic = value
         return { order: async () => ({
-          data: [{ id: 'appointment', patient: { full_name: 'Patient' } }],
+          data: [
+            { id: 'appointment', patient: { full_name: 'Patient', email: 'patient@example.test', phone: '09123456789' } },
+            { id: 'missing-patient', patient: null },
+            { id: 'missing-contact', patient: { full_name: 'Patient', email: null, phone: null } },
+          ],
           error: columns.includes('location') ? { message: 'column profiles.location does not exist' } : appointmentError,
         }) }
       } }) }
@@ -84,6 +90,7 @@ test('clinic appointments require authentication and ownership before querying d
   const { GET } = loadModule('src/app/api/clinic/appointments/route.ts', {
     '@/lib/supabase/server': { createClient: async () => session(user) },
     '@/lib/supabase/admin': { createAdminClient: () => admin },
+    '@/lib/privacy-masking': privacyMasking,
     'next/server': { NextResponse: { json: (body, options = {}) => ({ body, status: options.status || 200, headers: options.headers }) } },
   })
   const request = (id) => ({ url: `https://example.test/api/clinic/appointments${id ? `?clinicId=${id}` : ''}` })
@@ -104,6 +111,11 @@ test('clinic appointments require authentication and ownership before querying d
   assert.equal(response.status, 200)
   assert.equal(response.body.appointments[0].id, 'appointment')
   assert.equal(response.body.appointments[0].patient.full_name, 'Patient')
+  assert.equal(response.body.appointments[0].patient.email, 'pat****@example.test')
+  assert.equal(response.body.appointments[0].patient.phone, '0912*******')
+  assert.equal(response.body.appointments[1].patient, null)
+  assert.equal(response.body.appointments[2].patient.email, null)
+  assert.equal(response.body.appointments[2].patient.phone, null)
   assert.equal(response.headers['Cache-Control'], 'private, no-store')
   assert.equal(queriedClinic, 'clinic-a')
   appointmentError = { message: 'database failure' }
@@ -434,6 +446,7 @@ test('reminders require configured secret and never return patient details', asy
     let doctor = null
     let updates = 0
     let dispatched = 0
+    let lastNotification = null
     let cancellationPending = false
     let statusBeforeUpdate = null
     let unavailableDate = null
@@ -442,7 +455,7 @@ test('reminders require configured secret and never return patient details', asy
     const appointment = {
       id: 'a', clinic_id: 'clinic-a', patient_id: 'patient', scheduled_at: '2026-01-01T10:00:00Z',
       status: 'confirmed',
-      patient: { full_name: 'Patient' }, clinic: { user_id: 'owner', name: 'Clinic' }, doctor: { name: 'Doctor' },
+      patient: { full_name: 'Patient', email: 'patient@example.test', phone: '09123456789' }, clinic: { user_id: 'owner', name: 'Clinic' }, doctor: { name: 'Doctor' },
     }
     const admin = {
       from(table) {
@@ -482,11 +495,15 @@ test('reminders require configured secret and never return patient details', asy
       '@/lib/supabase/admin': { createAdminClient: () => admin },
       '@/lib/activity': { recordActivity: async () => {} },
       '@/lib/doctor-calendar': { clinicDateKey: () => '2026-01-02' },
+      '@/lib/privacy-masking': privacyMasking,
       '@/lib/appointment-session': loadModule('src/lib/appointment-session.ts', {
         './doctor-calendar': loadModule('src/lib/doctor-calendar.ts', {}),
       }),
-      '@/lib/notifications': { dispatchAutomatedNotifications: async () => {
+      '@/lib/notifications': { dispatchAutomatedNotifications: async (payload) => {
         dispatched++
+        lastNotification = payload
+        assert.equal(payload.patientEmail, 'patient@example.test')
+        assert.equal(payload.patientPhone, '09123456789')
         return { scheduleId: 'schedule', inAppNotifications: [] }
       } },
     })
@@ -509,7 +526,11 @@ test('reminders require configured secret and never return patient details', asy
     assert.equal((await POST(request('doctor-a'))).status, 500)
     assert.equal(updates, 0)
     calendarError = null
-    assert.equal((await POST(request('doctor-a'))).status, 200)
+    const success = await POST(request('doctor-a'))
+    assert.equal(success.status, 200)
+    assert.equal(success.body.appointment.patient.email, 'pat****@example.test')
+    assert.equal(success.body.appointment.patient.phone, '0912*******')
+    assert.equal(lastNotification.type, 'rescheduled')
     assert.equal(updates, 1)
     assert.equal(dispatched, 1)
     updateError = { code: 'P0001', message: 'Appointment session is full' }
@@ -528,6 +549,8 @@ test('reminders require configured secret and never return patient details', asy
     assert.equal((await POST(request('doctor-a', '2000-01-02T00:00:00Z'))).status, 400)
     const future = '2099-01-03T00:00:00.000Z'
     assert.equal((await POST(request('doctor-a', future))).status, 200)
+    assert.equal(lastNotification.type, 'follow_up')
+    assert.equal(lastNotification.reason, undefined)
     assert.equal(appointment.id, 'a')
     assert.equal(appointment.status, 'confirmed')
     assert.equal(appointment.scheduled_at, future)

@@ -93,6 +93,7 @@ function notificationFixture({ preferences = { email: true, sms: true }, profile
     emails = { send: async (message) => { sent.email.push(message); return resendResponse } }
   }
   const template = () => '<p>Appointment</p>'
+  const emailTemplates = load('src/lib/email-templates.ts', { './doctor-name': doctorName, './schedule-id': { formatScheduleId: (id) => id } }, {})
   const sendEmail = load('src/lib/send-email.ts', { resend: { Resend }, 'server-only': {} }, {
     RESEND_API_KEY: 'test-resend-key',
     RESEND_FROM_EMAIL: 'AppointCare <appointments@example.test>',
@@ -104,7 +105,7 @@ function notificationFixture({ preferences = { email: true, sms: true }, profile
     './email-templates': {
       formatScheduleId: () => 'SCH-123',
       getConfirmationEmailHtml: template,
-      getRescheduledEmailHtml: template,
+      getRescheduledEmailHtml: emailTemplates.getRescheduledEmailHtml,
       getDoctorUnavailableEmailHtml: template,
       getCancelledEmailHtml: template,
       getReminderEmailHtml: template,
@@ -188,6 +189,48 @@ test('in-app appointment notifications also use one doctor title', async () => {
   }
 })
 
+test('follow-up notifications describe the new session instead of rescheduling the previous visit', async () => {
+  const fixture = notificationFixture()
+  const result = await fixture.dispatch({
+    type: 'follow_up', clinicUserId: 'clinic-1', clinicName: 'Example Clinic',
+    doctorName: 'Dr. Santos', scheduledAt: '2099-12-01T05:00:00Z',
+    oldScheduledAt: '2099-11-01T00:00:00Z', reason: 'Bring your documents <please>',
+  })
+  const email = fixture.sent.email[0]
+  assert.match(email.subject, /Follow-up Appointment Confirmed/)
+  assert.match(email.html, /Follow-up Appointment Is Confirmed/)
+  assert.match(email.html, /Afternoon session/)
+  assert.match(email.html, /SCH-123/)
+  assert.match(email.html, /Dr\. Santos/)
+  assert.match(email.html, /Example Clinic/)
+  assert.match(email.html, /Bring your documents &lt;please&gt;/)
+  assert.doesNotMatch(email.html, /Previous Schedule|Reschedule Reason|Successfully Rescheduled/)
+
+  const sms = load('src/lib/sms.ts', { './doctor-name': doctorName }, {})
+  const text = sms.generateSmsMessage(fixture.sent.sms[0])
+  assert.match(text, /follow-up appointment/)
+  assert.match(text, /Afternoon session/)
+  assert.match(text, /SCH-123/)
+  assert.match(text, /Dr\. Santos/)
+  assert.match(text, /Example Clinic/)
+  assert.match(text, /Bring your documents/)
+  assert.doesNotMatch(text, /rescheduled/i)
+  assert.match(result.inAppNotifications[0].title, /Follow-up/)
+
+  const ordinary = notificationFixture()
+  await ordinary.dispatch({ type: 'rescheduled', oldScheduledAt: '2099-11-01T00:00:00Z' })
+  assert.match(ordinary.sent.email[0].subject, /Appointment Rescheduled/)
+  assert.match(ordinary.sent.email[0].html, /Previous Schedule/)
+})
+
+test('follow-up notifications omit an absent note', async () => {
+  const fixture = notificationFixture()
+  await fixture.dispatch({ type: 'follow_up', reason: undefined })
+  assert.doesNotMatch(fixture.sent.email[0].html, /Note from clinic/)
+  const sms = load('src/lib/sms.ts', { './doctor-name': doctorName }, {})
+  assert.doesNotMatch(sms.generateSmsMessage(fixture.sent.sms[0]), /Note from clinic/)
+})
+
 test('booking requests create in-app notifications without sending email or SMS', async () => {
   const fixture = notificationFixture()
   const result = await fixture.dispatch({ type: 'created', clinicUserId: 'clinic-1' })
@@ -196,6 +239,14 @@ test('booking requests create in-app notifications without sending email or SMS'
   assert.equal(result.email.skipped, true)
   assert.equal(result.sms.skipped, true)
   assert.equal(result.inAppNotifications.length, 2)
+})
+
+test('clinic notifications do not use a patient email as a name fallback', async () => {
+  const fixture = notificationFixture()
+  const result = await fixture.dispatch({ type: 'created', clinicUserId: 'clinic-1', patientName: null })
+  const clinicNotification = result.inAppNotifications.find((item) => item.userId === 'clinic-1')
+  assert.match(clinicNotification.message, /^A patient requested an appointment/)
+  assert.doesNotMatch(clinicNotification.message, /patient@example\.test/)
 })
 
 test('approved cancellation emails say the cancellation was approved, not the booking declined', async () => {

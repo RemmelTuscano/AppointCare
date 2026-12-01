@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
+import { maskEmail, maskPhone } from '@/lib/privacy-masking'
 import { NextResponse } from 'next/server'
 
 export async function GET(request: Request) {
@@ -50,5 +51,14 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Failed to fetch clinic appointments.' }, { status: 500 })
   }
 
-  return NextResponse.json({ appointments: data || [] }, { headers: { 'Cache-Control': 'private, no-store' } })
+  const appointments = (data || []).map((appointment) => ({
+    ...appointment,
+    patient: appointment.patient ? {
+      ...appointment.patient,
+      email: appointment.patient.email ? maskEmail(appointment.patient.email) : null,
+      phone: appointment.patient.phone ? maskPhone(appointment.patient.phone) : null,
+    } : null,
+  }))
+
+  return NextResponse.json({ appointments }, { headers: { 'Cache-Control': 'private, no-store' } })
 }

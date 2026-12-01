@@ -11,8 +11,20 @@ const source = fs.readFileSync(path.join(root, 'src', 'lib', 'appointment-histor
 const output = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText
+const paginationSource = fs.readFileSync(path.join(root, 'src', 'lib', 'appointment-pagination.ts'), 'utf8')
+const paginationOutput = ts.transpileModule(paginationSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText
+const paginationModule = { exports: {} }
+vm.runInNewContext(paginationOutput, { module: paginationModule, exports: paginationModule.exports })
 const loadedModule = { exports: {} }
-vm.runInNewContext(output, { module: loadedModule, exports: loadedModule.exports, Date })
+vm.runInNewContext(output, {
+  module: loadedModule, exports: loadedModule.exports, Date,
+  require(name) {
+    if (name === './appointment-pagination') return paginationModule.exports
+    throw new Error(`Unexpected import: ${name}`)
+  },
+})
 const { historyPage, loadAppointmentHistory } = loadedModule.exports
 
 function fixture() {
@@ -51,13 +63,13 @@ test('patient history is scoped to the patient and all statuses before the cutof
 
 test('clinic history verifies ownership and paginates without exposing other clinics', async () => {
   const { state, client } = fixture()
-  state.rows = Array.from({ length: 51 }, (_, index) => ({ id: String(index) }))
+  state.rows = Array.from({ length: 11 }, (_, index) => ({ id: String(index) }))
   const result = await loadAppointmentHistory(client, 'owner-a', 'clinic', 2, new Date())
-  assert.equal(result.appointments.length, 50)
+  assert.equal(result.appointments.length, 10)
   assert.equal(result.hasNextPage, true)
   assert.ok(state.calls.some(call => call[0] === 'eq' && call[1] === 'user_id' && call[2] === 'owner-a'))
   assert.ok(state.calls.some(call => call[0] === 'eq' && call[1] === 'clinic_id' && call[2] === 'clinic-a'))
-  assert.ok(state.calls.some(call => call[0] === 'range' && call[1] === 50 && call[2] === 100))
+  assert.ok(state.calls.some(call => call[0] === 'range' && call[1] === 10 && call[2] === 20))
 
   state.clinic = null
   state.calls = []

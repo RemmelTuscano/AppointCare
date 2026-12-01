@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import vm from 'node:vm'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+const nodeRequire = createRequire(import.meta.url)
+
+function load(relativePath, mocks = {}) {
+  const source = fs.readFileSync(path.join(root, relativePath), 'utf8')
+  const output = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText
+  const loadedModule = { exports: {} }
+  vm.runInNewContext(output, {
+    module: loadedModule, exports: loadedModule.exports,
+    require(name) {
+      if (name in mocks) return mocks[name]
+      throw new Error(`Unexpected import: ${name}`)
+    },
+  })
+  return loadedModule.exports
+}
+
+const { getAppointmentPage } = load('src/lib/appointment-pagination.ts')
+
+test('pagination shows each filtered record once and clamps after records disappear', () => {
+  const rows = Array.from({ length: 25 }, (_, id) => ({ id }))
+  const first = getAppointmentPage(rows, 1)
+  const second = getAppointmentPage(rows, 2)
+  const third = getAppointmentPage(rows, 3)
+  assert.deepEqual(Array.from(first.items, (item) => item.id), rows.slice(0, 10).map((item) => item.id))
+  assert.deepEqual(Array.from(second.items, (item) => item.id), rows.slice(10, 20).map((item) => item.id))
+  assert.deepEqual(Array.from(third.items, (item) => item.id), rows.slice(20).map((item) => item.id))
+  assert.equal(third.start, 21)
+  assert.equal(third.end, 25)
+  const shortened = getAppointmentPage(rows.slice(0, 11), 3)
+  assert.equal(shortened.page, 2)
+  assert.equal(shortened.items[0].id, 10)
+  const empty = getAppointmentPage([], 3)
+  assert.equal(empty.page, 1)
+  assert.equal(empty.items.length, 0)
+  assert.equal(empty.start, 0)
+})
+
+test('pagination controls navigate with correct disabled states', () => {
+  const { AppointmentPagination } = load('src/components/ui/dashboard/appointment-pagination.tsx', {
+    'react/jsx-runtime': nodeRequire('react/jsx-runtime'),
+    '@/components/ui/button': { Button: () => null },
+  })
+  let selected
+  const onPageChange = (page) => { selected = page }
+  const first = AppointmentPagination({ ...getAppointmentPage(Array(11), 1), onPageChange })
+  const [previous, , next] = first.props.children
+  assert.equal(previous.props.disabled, true)
+  assert.equal(next.props.disabled, false)
+  next.props.onClick()
+  assert.equal(selected, 2)
+  const last = AppointmentPagination({ ...getAppointmentPage(Array(11), 2), onPageChange })
+  assert.equal(last.props.children[2].props.disabled, true)
+  last.props.children[0].props.onClick()
+  assert.equal(selected, 1)
+  assert.equal(AppointmentPagination({ ...getAppointmentPage(Array(10), 1), onPageChange }), null)
+})
+
+test('appointment lists paginate after filtering and reset the page when search changes', () => {
+  const scheduleId = load('src/lib/schedule-id.ts')
+  const calendar = load('src/lib/doctor-calendar.ts')
+  const sessions = load('src/lib/appointment-session.ts', { './doctor-calendar': calendar })
+  const filters = load('src/lib/clinic-appointment-filters.ts', {
+    '@/lib/schedule-id': scheduleId, '@/lib/doctor-calendar': calendar, '@/lib/appointment-session': sessions,
+  })
+  const rows = Array.from({ length: 21 }, (_, index) => ({
+    id: `${index}`.padStart(8, '0'), status: 'confirmed', scheduled_at: '2099-12-01T00:00:00Z',
+    patient: { full_name: index === 15 ? 'Unique patient' : 'Patient', email: null },
+    clinic: { name: index === 15 ? 'Unique clinic' : 'Clinic', address: 'Address' },
+    doctor: null,
+  }))
+  const Input = () => null
+  const Pager = () => null
+  const component = () => null
+  const icons = new Proxy({}, { get: () => component })
+
+  function find(node, type) {
+    if (Array.isArray(node)) return node.flatMap((child) => find(child, type))
+    if (!node || typeof node !== 'object') return []
+    return [...(node.type === type ? [node] : []), ...find(node.props?.children, type)]
+  }
+
+  for (const role of ['clinic', 'patient']) {
+    const state = []
+    let index = 0
+    const react = {
+      useState(initial) {
+        const key = index++
+        if (!(key in state)) state[key] = key === 0 ? rows : key === (role === 'clinic' ? 2 : 3) ? false : initial
+        return [state[key], (value) => { state[key] = typeof value === 'function' ? value(state[key]) : value }]
+      },
+      useEffect() {},
+      useEffectEvent: (callback) => callback,
+    }
+    const mocks = {
+      react,
+      'react/jsx-runtime': nodeRequire('react/jsx-runtime'),
+      'next/link': { default: component },
+      '@base-ui/react/tabs': { Tabs: { Root: component, List: component, Tab: component, Panel: component } },
+      'lucide-react': icons,
+      'date-fns': nodeRequire('date-fns'),
+      '@/lib/supabase/client': { createClient: () => ({}) },
+      '@/components/ui/card': { Card: component, CardContent: component },
+      '@/components/ui/button': { Button: component },
+      '@/components/ui/badge': { Badge: component },
+      '@/components/ui/input': { Input },
+      '@/components/ui/label': { Label: component },
+      '@/components/ui/calendar': { Calendar: component },
+      '@/components/ui/dialog': { Dialog: component, DialogContent: component, DialogHeader: component, DialogTitle: component },
+      '@/components/ui/dashboard/appointment-pagination': { AppointmentPagination: Pager },
+      '@/lib/appointment-pagination': { getAppointmentPage },
+      '@/lib/schedule-id': scheduleId,
+      '@/lib/doctor-calendar': calendar,
+      '@/lib/appointment-session': sessions,
+      '@/lib/clinic-appointment-filters': filters,
+      '@/lib/notification-status': {},
+    }
+    const source = role === 'clinic'
+      ? 'src/components/ui/dashboard/clinic/appointments/page.tsx'
+      : 'src/components/ui/dashboard/patient/clinics/appointments/page.tsx'
+    const page = load(source, mocks).default
+    const render = () => { index = 0; return page() }
+    let tree = render()
+    let pager = find(tree, Pager)[0]
+    assert.equal(pager.props.items.length, 10)
+    pager.props.onPageChange(2)
+    tree = render()
+    pager = find(tree, Pager)[0]
+    assert.equal(pager.props.page, 2)
+    assert.equal(pager.props.items[0].id, rows[10].id)
+    const search = find(tree, Input).find((input) => input.props.placeholder?.includes('Search by SCH-'))
+    search.props.onChange({ target: { value: 'Unique' } })
+    tree = render()
+    pager = find(tree, Pager)[0]
+    assert.equal(pager.props.page, 1)
+    assert.equal(pager.props.items.length, 1)
+    assert.equal(pager.props.items[0].id, rows[15].id)
+  }
+})

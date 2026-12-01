@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { APPOINTMENT_PAGE_SIZE } from './appointment-pagination'
 
-export const HISTORY_PAGE_SIZE = 50
+export const HISTORY_PAGE_SIZE = APPOINTMENT_PAGE_SIZE
 
 export type HistoryAppointment = {
   id: string

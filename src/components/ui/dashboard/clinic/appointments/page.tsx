@@ -30,6 +30,8 @@ import { describeNotificationStatus, notificationsAccepted } from '@/lib/notific
 import { filterClinicAppointments, type ClinicAppointmentStatusFilter } from '@/lib/clinic-appointment-filters'
 import { calendarDateKey, clinicDateKey } from '@/lib/doctor-calendar'
 import { APPOINTMENT_SESSIONS, formatAppointmentSession, sessionForDate, sessionStart, type AppointmentSession } from '@/lib/appointment-session'
+import { getAppointmentPage } from '@/lib/appointment-pagination'
+import { AppointmentPagination } from '@/components/ui/dashboard/appointment-pagination'
 
 type ClinicAppointment = {
   id: string
@@ -84,6 +86,7 @@ export default function ClinicAppointments() {
   const [statusFilter, setStatusFilter] = useState<ClinicAppointmentStatusFilter>('all')
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [dateFilter, setDateFilter] = useState('')
+  const [page, setPage] = useState(1)
 
   // Reschedule dialog state
   const [reschedulingApt, setReschedulingApt] = useState<ClinicAppointment | null>(null)
@@ -166,7 +169,7 @@ export default function ClinicAppointments() {
       .update({ status })
       .eq('id', id)
       .or('cancellation_request_status.is.null,cancellation_request_status.neq.pending')
-      .select('*, patient:profiles(id, email, full_name, phone), doctor:doctors(name, specialization), clinic:clinics(name, address)')
+      .select('id')
       .single()
 
     if (apt && !error) {
@@ -289,7 +292,7 @@ export default function ClinicAppointments() {
           appointmentId: reschedulingApt.id,
           newScheduledAt: newDate.toISOString(),
           newDoctorId: selectedDoctorId || reschedulingApt.doctor_id,
-          reason: rescheduleReason || 'Clinic adjusted schedule',
+          reason: rescheduleReason || (reschedulingApt.status === 'completed' ? '' : 'Clinic adjusted schedule'),
           initiatedBy: 'clinic',
         }),
       })
@@ -301,10 +304,11 @@ export default function ClinicAppointments() {
       }
 
       const allAccepted = data.notifications && notificationsAccepted(data.notifications)
+      const actionLabel = reschedulingApt.status === 'completed' ? 'Follow-up scheduled' : 'Appointment rescheduled'
       setActionResult({
         type: allAccepted ? 'success' : 'warning',
-        title: allAccepted ? 'Appointment rescheduled' : 'Appointment rescheduled; notifications need attention',
-        message: `Appointment [${formatScheduleId(reschedulingApt.id)}] rescheduled. ${data.notifications ? describeNotificationStatus(data.notifications) : 'Notification status was not returned.'}`,
+        title: allAccepted ? actionLabel : `${actionLabel}; notifications need attention`,
+        message: `${actionLabel} [${formatScheduleId(reschedulingApt.id)}]. ${data.notifications ? describeNotificationStatus(data.notifications) : 'Notification status was not returned.'}`,
       })
 
       setReschedulingApt(null)
@@ -356,6 +360,8 @@ export default function ClinicAppointments() {
   }
 
   const filteredAppointments = filterClinicAppointments(appointments, statusFilter, searchQuery, dateFilter)
+  const pageInfo = getAppointmentPage(filteredAppointments, page)
+  if (page !== pageInfo.page) setPage(pageInfo.page)
 
   if (loading) return <div className="text-center py-8 sm:py-12 text-xs sm:text-sm text-muted-foreground">Loading appointment management...</div>
 
@@ -375,7 +381,7 @@ export default function ClinicAppointments() {
             <select
               aria-label="Filter appointments by day of month"
               value={dateFilter}
-              onChange={(e) => setDateFilter(e.target.value)}
+              onChange={(e) => { setDateFilter(e.target.value); setPage(1) }}
               className="h-9 sm:h-10 w-full sm:w-40 rounded-md border bg-background px-2 sm:px-3 text-xs sm:text-sm"
             >
               <option value="">All days</option>
@@ -389,7 +395,7 @@ export default function ClinicAppointments() {
             <Input
               placeholder="Search by SCH- ID or patient..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); setPage(1) }}
               className="pl-9 text-xs sm:text-sm h-9 sm:h-10"
             />
           </div>
@@ -406,7 +412,7 @@ export default function ClinicAppointments() {
 
       <Tabs.Root value={statusFilter} onValueChange={(value) => {
         const selected = STATUS_TABS.find((tab) => tab.value === value)
-        if (selected) setStatusFilter(selected.value)
+        if (selected) { setStatusFilter(selected.value); setPage(1) }
       }}>
         <Tabs.List aria-label="Filter appointments by status" className="mb-4 flex flex-wrap gap-1 rounded-md bg-muted p-1">
           {STATUS_TABS.map((tab) => (
@@ -418,7 +424,7 @@ export default function ClinicAppointments() {
         {STATUS_TABS.map((tab) => (
           <Tabs.Panel key={tab.value} value={tab.value}>
       <div className="grid gap-3 sm:gap-4">
-        {filteredAppointments.map((apt) => {
+        {pageInfo.items.map((apt) => {
           const scheduleId = formatScheduleId(apt.id)
           const isDoctorUnavailable = apt.doctor && apt.doctor.is_available === false && apt.status !== 'cancelled' && apt.status !== 'completed'
 
@@ -601,6 +607,7 @@ export default function ClinicAppointments() {
           </Card>
         )}
       </div>
+      <AppointmentPagination {...pageInfo} onPageChange={setPage} />
           </Tabs.Panel>
         ))}
       </Tabs.Root>
@@ -778,6 +785,9 @@ export default function ClinicAppointments() {
                   placeholder="e.g., Doctor is unavailable; reassigned to Dr. Smith"
                   className="text-sm"
                 />
+                {reschedulingApt.status === 'completed' && (
+                  <p className="text-xs text-muted-foreground">This note is sent by email and SMS. Do not include sensitive medical information.</p>
+                )}
               </div>
 
               {rescheduleError && <p role="alert" className="text-sm text-destructive">{rescheduleError}</p>}

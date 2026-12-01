@@ -5,6 +5,7 @@ import { createClient as createServerClient } from '@/lib/supabase/server'
 import { recordActivity } from '@/lib/activity'
 import { clinicDateKey } from '@/lib/doctor-calendar'
 import { isSessionStart } from '@/lib/appointment-session'
+import { maskEmail, maskPhone } from '@/lib/privacy-masking'
 
 type RelatedPerson = {
   full_name?: string | null
@@ -80,6 +81,7 @@ export async function POST(request: Request) {
     if (!['pending', 'confirmed', 'completed'].includes(existingApt.status)) {
       return NextResponse.json({ error: 'This appointment cannot be rescheduled.' }, { status: 409 })
     }
+    const isFollowUp = existingApt.status === 'completed'
     // Build update payload
     const updatePayload: Record<string, string> = {
       scheduled_at: scheduledDate.toISOString(),
@@ -167,7 +169,7 @@ export async function POST(request: Request) {
 
     // Dispatch automated Email, SMS, and in-app notifications with Schedule ID
     const notificationResult = await dispatchAutomatedNotifications({
-      type: 'rescheduled',
+      type: isFollowUp ? 'follow_up' : 'rescheduled',
       appointmentId: updatedApt.id,
       patientEmail: patientData?.email,
       patientPhone: patientData?.phone,
@@ -180,7 +182,7 @@ export async function POST(request: Request) {
       doctorSpecialization: doctorData?.specialization,
       oldScheduledAt: existingApt.scheduled_at,
       scheduledAt: updatedApt.scheduled_at,
-      reason: reason || 'Clinic adjustment due to schedule or doctor availability',
+      reason: reason?.trim() || (isFollowUp ? undefined : 'Clinic adjustment due to schedule or doctor availability'),
     })
 
     // Store in-app notification
@@ -194,7 +196,7 @@ export async function POST(request: Request) {
           metadata: {
             appointment_id: updatedApt.id,
             schedule_id: notificationResult.scheduleId,
-            event: 'rescheduled',
+            event: isFollowUp ? 'follow_up' : 'rescheduled',
           },
         })
       }
@@ -202,7 +204,14 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      appointment: updatedApt,
+      appointment: {
+        ...updatedApt,
+        patient: patientData ? {
+          ...patientData,
+          email: patientData.email ? maskEmail(patientData.email) : null,
+          phone: patientData.phone ? maskPhone(patientData.phone) : null,
+        } : null,
+      },
       scheduleId: notificationResult.scheduleId,
       notifications: notificationResult,
     })

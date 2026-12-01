@@ -112,9 +112,23 @@ rescheduling close when the chosen session starts; appointment history includes 
 once it ends. The stored `scheduled_at` timestamp represents the session start, not an
 individual appointment time.
 
+Scheduling a follow-up from a completed appointment reuses its Schedule ID and reopens it
+as confirmed. Follow-up email and SMS identify the new session as a follow-up rather than
+a reschedule; an optional clinic note is included in both.
+
 The clinic **Daily Accommodation** navigation tab displays today’s confirmed appointments
 in separate morning and afternoon sections using Philippine time. It refreshes every minute;
 pending, completed and cancelled appointments remain available on the appointments page.
+
+Clinic and patient appointment lists display 10 loaded records per page after filtering;
+their history pages retrieve 10 records per page from the database. Main-list pagination
+does not increase the number of records fetched or bypass database response limits.
+
+Patient email addresses and phone numbers are masked in clinic appointment responses and
+admin user views. Clinic appointment searches use the displayed masked email, not the full
+address. Automated notifications still use the original contact details on the server.
+This does not redact free-text fields, existing notifications, or administrative backups;
+database access policies must also be configured and verified separately.
 
 ## AI assistant scope
 

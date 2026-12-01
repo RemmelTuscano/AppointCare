@@ -42,7 +42,7 @@ export async function AppointmentHistory({ role, page: pageParam }: {
       </header>
 
       {result.appointments.length === 0 ? (
-        <Card><CardContent className="p-12 text-center text-muted-foreground"><CalendarDays className="mx-auto mb-4 size-12 text-emerald-200" /><p>No past appointments found.</p></CardContent></Card>
+        <Card><CardContent className="p-12 text-center text-muted-foreground"><CalendarDays className="mx-auto mb-4 size-12 text-emerald-200" /><p>{page > 1 ? 'No appointments found on this page.' : 'No past appointments found.'}</p></CardContent></Card>
       ) : (
         <div className="grid gap-4">
           {result.appointments.map((appointment) => (

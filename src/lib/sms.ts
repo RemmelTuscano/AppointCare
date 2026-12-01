@@ -4,7 +4,7 @@ import { formatAppointmentSession } from './appointment-session'
 interface SMSParams {
   to: string
   scheduleId: string
-  type: 'created' | 'confirmed' | 'rescheduled' | 'doctor_unavailable' | 'cancelled' | 'reminder'
+  type: 'created' | 'confirmed' | 'rescheduled' | 'follow_up' | 'doctor_unavailable' | 'cancelled' | 'reminder'
   patientName?: string | null
   clinicName?: string | null
   doctorName?: string | null
@@ -33,6 +33,8 @@ export function generateSmsMessage({
       return `[AppointCare] NOTICE: ${formatDoctorName(doctorName, 'Your doctor')} is unavailable for your visit on ${dateStr} (Ref #${scheduleId}). The clinic is currently rescheduling your appointment and will notify you shortly with the new session.`
     case 'rescheduled':
       return `[AppointCare] ${greeting}, your appointment (Ref #${scheduleId}) has been RESCHEDULED to ${dateStr} with ${formatDoctorName(doctorName, 'the doctor')} at ${clinicName || 'Clinic'}.`
+    case 'follow_up':
+      return `[AppointCare] ${greeting}, your follow-up appointment (Ref #${scheduleId}) is confirmed for ${dateStr} with ${formatDoctorName(doctorName, 'the doctor')} at ${clinicName || 'Clinic'}.${reason ? ` Note from clinic: ${reason}` : ''}`
     case 'cancelled':
       return `[AppointCare] Notice: Your appointment (Ref #${scheduleId}) at ${clinicName || 'Clinic'} for ${dateStr} has been cancelled.${reason ? ` Reason: ${reason}` : ''}`
     case 'reminder':
