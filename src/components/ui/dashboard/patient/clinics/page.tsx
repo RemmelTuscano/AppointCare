@@ -52,6 +52,7 @@ export default function PatientClinics() {
   const [availableServices, setAvailableServices] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState<string | null>(null)
+  const [directoryWarning, setDirectoryWarning] = useState<string | null>(null)
   const [isBookingConfirmationOpen, setIsBookingConfirmationOpen] = useState(false)
   const [isBooking, setIsBooking] = useState(false)
   const [bookingResult, setBookingResult] = useState<BookingResult | null>(null)
@@ -72,6 +73,7 @@ export default function PatientClinics() {
 
         setClinics(payload.clinics || [])
         setMessage(null)
+        setDirectoryWarning(typeof payload.warning === 'string' ? payload.warning : null)
         const requestedClinic = new URLSearchParams(window.location.search).get('clinic')
         const match = requestedClinic ? (payload.clinics || []).find((clinic: Clinic) => clinic.id === requestedClinic) : null
         if (match) {
@@ -226,8 +228,14 @@ export default function PatientClinics() {
       </header>
 
       {message && (
-        <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {message}
+        </div>
+      )}
+
+      {directoryWarning && (
+        <div role="status" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {directoryWarning}
         </div>
       )}
 

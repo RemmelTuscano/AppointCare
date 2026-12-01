@@ -70,6 +70,8 @@ the signup trigger. New clinic registrations save the selected type in `clinics.
 existing clinics remain unclassified.
 Patients browse verified clinics by type; clinics without a recognized type remain visible
 under **Unclassified**. Direct clinic links continue to open the clinic.
+If the clinic-type column is missing, the directory warns patients and temporarily lists
+verified clinics as unclassified. Apply the migration to restore their categories.
 
 ## Inactive sessions
 

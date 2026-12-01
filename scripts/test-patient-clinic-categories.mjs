@@ -49,7 +49,7 @@ const rows = [
 ]
 const clinicTypes = load('src/lib/clinic-types.ts')
 
-function fixture(search = '') {
+function fixture(search = '', payload = { clinics: rows }) {
   const states = []
   let index = 0
   let effectStarted = false
@@ -77,7 +77,7 @@ function fixture(search = '') {
   }
   const page = load('src/components/ui/dashboard/patient/clinics/page.tsx', mocks, {
     window: { location: { search } },
-    fetch: async () => ({ ok: true, json: async () => ({ clinics: rows }) }),
+    fetch: async () => ({ ok: true, json: async () => payload }),
   }).default
   return { render: () => { index = 0; return page() } }
 }
@@ -126,6 +126,20 @@ test('a direct clinic link opens that clinic and returns to its category', async
   assert.doesNotMatch(text(page), /General Clinic|Older Clinic/)
 })
 
+test('a partial directory displays a warning and keeps clinics accessible', async () => {
+  const { render } = fixture('', {
+    clinics: [{ ...rows[0], clinic_type: null }],
+    warning: 'Clinic categories are temporarily unavailable. Clinics are shown under Unclassified.',
+  })
+  render()
+  await new Promise(resolve => setImmediate(resolve))
+  let page = render()
+  assert.match(text(page), /Clinic categories are temporarily unavailable/)
+  find(page, node => node.type === 'button' && text(node).includes('Unclassified')).props.onClick()
+  page = render()
+  assert.match(text(page), /Dental Clinic/)
+})
+
 test('clinic directory requests clinic type and continues to restrict results to verified clinics', async () => {
   let columns = ''
   let filter = null
@@ -143,4 +157,47 @@ test('clinic directory requests clinic type and continues to restrict results to
   assert.match(columns, /\bclinic_type\b/)
   assert.deepEqual(filter, ['is_verified', true])
   assert.equal(result.body.clinics[0].clinic_type, 'Dental')
+})
+
+test('missing clinic type returns a warned partial directory without hiding other database failures', async () => {
+  let responses = []
+  const queries = []
+  const route = load('src/app/api/clinics/route.ts', {
+    '@supabase/supabase-js': { createClient: () => ({ from: () => {
+      const current = {}
+      queries.push(current)
+      return {
+        select(value) { current.columns = value; return this },
+        eq(column, value) { current.filter = [column, value]; return this },
+        async order() { return responses.shift() },
+      }
+    } }) },
+    'next/server': { NextResponse: { json: (body, options = {}) => ({ body, status: options.status || 200 }) } },
+  }, {
+    process: { env: { NEXT_PUBLIC_SUPABASE_URL: 'https://example.test', SUPABASE_SERVICE_ROLE_KEY: 'test' } },
+    console: { error() {} },
+  })
+  for (const error of [
+    { code: '42703', message: 'column clinics.clinic_type does not exist' },
+    { code: 'PGRST204', message: "Could not find the 'clinic_type' column of 'clinics' in the schema cache" },
+  ]) {
+    responses = [{ data: null, error }, { data: [{ id: 'legacy', name: 'Clinic' }], error: null }]
+    queries.length = 0
+    const result = await route.GET()
+    assert.equal(result.status, 206)
+    assert.match(result.body.warning, /temporarily unavailable/)
+    assert.equal(result.body.clinics[0].clinic_type, null)
+    assert.equal(queries.length, 2)
+    assert.deepEqual(queries[1].filter, ['is_verified', true])
+    assert.doesNotMatch(queries[1].columns, /\bclinic_type\b/)
+  }
+  queries.length = 0
+  responses = [{ data: null, error: { code: '42703', message: 'column clinics.address does not exist' } }]
+  assert.equal((await route.GET()).status, 500)
+  assert.equal(queries.length, 1)
+  responses = [
+    { data: null, error: { code: '42703', message: 'column clinics.clinic_type does not exist' } },
+    { data: null, error: { message: 'database unavailable' } },
+  ]
+  assert.equal((await route.GET()).status, 500)
 })
