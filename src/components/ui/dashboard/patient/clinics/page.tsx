@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Activity, ArrowLeft, Baby, Building2, CalendarDays, CheckCircle2, ChevronRight, CircleAlert, ClipboardList, Clock3, FlaskConical, HeartPulse, MapPin, PersonStanding, ScanLine, Smile, Stethoscope, UserCheck, UserRound, type LucideIcon } from 'lucide-react'
+import { Activity, ArrowLeft, Baby, BadgeCheck, Building2, CalendarDays, CheckCircle2, ChevronRight, CircleAlert, ClipboardList, Clock3, FlaskConical, HeartPulse, MapPin, PersonStanding, ScanLine, Smile, Stethoscope, UserCheck, UserRound, type LucideIcon } from 'lucide-react'
 import { getServicesBySpecialization } from '@/lib/services'
 import { calendarDateKey, clinicDateKey } from '@/lib/doctor-calendar'
 import { APPOINTMENT_SESSIONS, sessionLabel, sessionStart, type AppointmentSession } from '@/lib/appointment-session'
@@ -35,10 +35,10 @@ type ClinicDoctor = {
 
 type Clinic = {
   id: string
-  user_id: string
   name: string
   address: string
   clinic_type: string | null
+  is_verified: boolean | null
   doctors: ClinicDoctor[] | null
 }
 
@@ -237,7 +237,7 @@ export default function PatientClinics() {
         <header>
           <p className="text-[10px] font-bold uppercase text-primary sm:text-xs">Book your next visit</p>
           <h1 className="mt-1 font-heading text-2xl font-medium text-foreground sm:text-3xl md:text-4xl">Find a clinic</h1>
-          <p className="mt-2 text-xs text-muted-foreground sm:text-sm">Choose a verified clinic and request an appointment with an available doctor.</p>
+          <p className="mt-2 text-xs text-muted-foreground sm:text-sm">Browse clinics and request an appointment with an available doctor at a verified clinic.</p>
         </header>
       )}
 
@@ -260,7 +260,7 @@ export default function PatientClinics() {
           <Card>
             <CardHeader className="px-4 py-4 sm:px-6 sm:py-5">
               <CardTitle id="clinic-categories-heading" className="font-heading text-base text-foreground sm:text-lg">Choose a clinic type</CardTitle>
-              <p className="text-xs text-muted-foreground sm:text-sm">Select a category to explore verified clinics.</p>
+              <p className="text-xs text-muted-foreground sm:text-sm">Select a category to explore clinics.</p>
             </CardHeader>
             <CardContent className="grid gap-3 px-4 pb-4 sm:grid-cols-2 sm:px-6 sm:pb-6 xl:grid-cols-3">
               {categories.map((category) => {
@@ -279,7 +279,7 @@ export default function PatientClinics() {
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold text-foreground">{category}</span>
                       <span className="mt-1 block text-xs text-muted-foreground">{description}</span>
-                      <span className="mt-2 block text-xs text-muted-foreground">{count} verified clinic{count === 1 ? '' : 's'}</span>
+                      <span className="mt-2 block text-xs text-muted-foreground">{count} clinic{count === 1 ? '' : 's'}</span>
                     </span>
                     <ChevronRight aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
                   </button>
@@ -296,7 +296,7 @@ export default function PatientClinics() {
         </Button>
         <div>
           <h2 className="font-heading text-xl font-medium text-foreground sm:text-2xl">{selectedCategory}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{categoryClinics.length} verified clinic{categoryClinics.length === 1 ? '' : 's'} in this category</p>
+          <p className="mt-1 text-sm text-muted-foreground">{categoryClinics.length} clinic{categoryClinics.length === 1 ? '' : 's'} in this category</p>
         </div>
         <div className="grid max-h-[min(70vh,48rem)] gap-4 overflow-y-auto overflow-x-hidden pb-4 pr-2 md:grid-cols-2">
           {categoryClinics.map((clinic) => (
@@ -304,8 +304,11 @@ export default function PatientClinics() {
               <CardHeader className="flex flex-row items-start gap-3 space-y-0 p-5 pb-0">
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-primary"><Building2 aria-hidden="true" className="size-5" /></span>
                 <div className="min-w-0">
-                  <p className="text-xs text-muted-foreground">Verified clinic</p>
-                  <CardTitle className="mt-1 break-words font-heading text-base text-foreground sm:text-lg">{clinic.name}</CardTitle>
+                  <p className="text-xs text-muted-foreground">{clinic.is_verified ? 'Verified clinic' : 'Pending verification'}</p>
+                  <CardTitle className="mt-1 break-words font-heading text-base text-foreground sm:text-lg">
+                    {clinic.name}
+                    {clinic.is_verified && <><BadgeCheck aria-hidden="true" className="ml-1 inline-block size-4 text-primary" /><span className="sr-only"> (verified)</span></>}
+                  </CardTitle>
                 </div>
               </CardHeader>
               <CardContent className="flex flex-1 flex-col gap-4 p-5">
@@ -313,12 +316,12 @@ export default function PatientClinics() {
                   <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                   <span className="break-words">{clinic.address}</span>
                 </div>
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                {clinic.is_verified && <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <UserCheck aria-hidden="true" className="size-4 shrink-0" />
                   {clinic.doctors?.filter((doctor) => doctor.is_available).length || 0} doctors available
-                </div>
-                <Button className="mt-auto w-full" disabled={!clinic.doctors?.some((doctor) => doctor.is_available)} onClick={() => loadDoctors(clinic)}>
-                  {clinic.doctors?.some((doctor) => doctor.is_available) ? 'View clinic' : 'No doctors available'}
+                </div>}
+                <Button className="mt-auto w-full" disabled={!clinic.is_verified || !clinic.doctors?.some((doctor) => doctor.is_available)} onClick={() => loadDoctors(clinic)}>
+                  {!clinic.is_verified ? 'Pending verification' : clinic.doctors?.some((doctor) => doctor.is_available) ? 'View clinic' : 'No doctors available'}
                 </Button>
               </CardContent>
             </Card>
@@ -328,7 +331,7 @@ export default function PatientClinics() {
               <CardContent className="flex flex-col items-center p-8 text-center sm:p-12">
                 <span className="flex size-10 items-center justify-center rounded-md bg-muted text-primary"><Building2 aria-hidden="true" className="size-5" /></span>
                 <p className="mt-4 font-heading text-base font-semibold text-foreground">No clinics here yet</p>
-                <p className="mt-1 text-sm text-muted-foreground">No verified clinics are available in this category yet.</p>
+                <p className="mt-1 text-sm text-muted-foreground">No clinics are available in this category yet.</p>
                 <Button variant="outline" className="mt-5" onClick={() => setSelectedCategory(null)}>
                   Explore other types <ChevronRight aria-hidden="true" className="ml-1 size-4" />
                 </Button>
@@ -350,13 +353,18 @@ export default function PatientClinics() {
 
           <div className="border-b border-emerald-100 pb-4 sm:pb-5">
             <p className="text-[10px] sm:text-xs md:text-sm font-medium text-emerald-700">Clinic information</p>
-            <h2 className="mt-1 text-2xl sm:text-3xl md:text-4xl font-bold text-emerald-950">{selectedClinic.name}</h2>
+            <h2 className="mt-1 text-2xl sm:text-3xl md:text-4xl font-bold text-emerald-950">
+              {selectedClinic.name}
+              {selectedClinic.is_verified && <><BadgeCheck aria-hidden="true" className="ml-1 inline-block size-5 text-primary" /><span className="sr-only"> (verified)</span></>}
+            </h2>
             <div className="mt-2 sm:mt-3 flex items-center gap-2 text-xs sm:text-sm text-muted-foreground">
               <MapPin className="size-3 sm:size-4 flex-shrink-0" /> {selectedClinic.address}
             </div>
           </div>
 
-          {!bookingStarted ? (
+          {!selectedClinic.is_verified ? (
+            <p className="text-sm text-muted-foreground">This clinic is pending verification and cannot accept appointment requests yet.</p>
+          ) : !bookingStarted ? (
             <Card>
               <CardHeader className="px-4 sm:px-6 py-4 sm:py-5">
                 <CardTitle className="text-base sm:text-lg">Choose a doctor</CardTitle>

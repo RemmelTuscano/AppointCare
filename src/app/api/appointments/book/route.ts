@@ -26,10 +26,14 @@ export async function POST(request: Request) {
     if (!url || !serviceRoleKey) return NextResponse.json({ error: 'Database service is not configured.' }, { status: 500 })
 
     const admin = createSupabaseClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } })
-    const { data: clinic, error: clinicError } = await admin.from('clinics').select('id').eq('id', clinicId).single()
-    if (clinicError || !clinic) {
+    const { data: clinic, error: clinicError } = await admin.from('clinics').select('id, is_verified').eq('id', clinicId).maybeSingle()
+    if (clinicError) {
+      console.error('Unable to check clinic verification:', clinicError.message)
+      return NextResponse.json({ error: 'Unable to check clinic availability. Please try again.' }, { status: 500 })
+    }
+    if (!clinic || clinic.is_verified !== true) {
       console.warn('Appointment booking conflict: clinic unavailable', { clinicId })
-      return NextResponse.json({ code: 'CLINIC_UNAVAILABLE', error: 'This clinic is no longer available. Please return to the clinic list and choose another clinic.' }, { status: 409 })
+      return NextResponse.json({ code: 'CLINIC_UNAVAILABLE', error: 'This clinic is not available for booking. Please return to the clinic list and choose a verified clinic.' }, { status: 409 })
     }
 
     const { data: doctor, error: doctorError } = await admin.from('doctors').select('id, name, specialization, is_available').eq('id', doctorId).eq('clinic_id', clinicId).single()
@@ -61,6 +65,9 @@ export async function POST(request: Request) {
       .single()
 
     if (bookingError || !appointment) {
+      if (bookingError?.code === 'P0001' && bookingError.message.includes('Clinic is not verified for booking')) {
+        return NextResponse.json({ code: 'CLINIC_UNAVAILABLE', error: 'This clinic is not available for booking. Please choose a verified clinic.' }, { status: 409 })
+      }
       if (bookingError?.code === 'P0001' && bookingError.message.includes('Doctor is unavailable on the selected date')) {
         return NextResponse.json({ code: 'DOCTOR_DATE_UNAVAILABLE', error: 'This doctor is unavailable on the selected date. Please choose another date.' }, { status: 409 })
       }

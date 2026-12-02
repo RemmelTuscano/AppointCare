@@ -88,10 +88,17 @@ for each environment before deploying the clinic-type dropdown. Apply it after
 `scripts/migrations/20261119000000_fix_signup_profile_details.sql`, which also defines
 the signup trigger. New clinic registrations save the selected type in `clinics.clinic_type`;
 existing clinics remain unclassified.
-Patients browse verified clinics by type; clinics without a recognized type remain visible
-under **Unclassified**. Direct clinic links continue to open the clinic.
+Patients browse all registered clinics by type. Verified clinics have a check mark and
+only verified clinics accept patient appointment requests. The directory exposes clinic
+names, addresses, types, and verification status; it does not expose unverified clinics'
+owner IDs or doctor details. To enforce the booking restriction
+for direct database inserts and concurrent verification changes, apply
+`scripts/migrations/20261202030000_verified_clinic_bookings.sql` in the Supabase SQL
+Editor for each environment after the follow-up appointment migration. Existing
+appointments and clinic-created follow-ups are unaffected. Clinics without a recognized
+type remain visible under **Unclassified**. Direct clinic links continue to open the clinic.
 If the clinic-type column is missing, the directory warns patients and temporarily lists
-verified clinics as unclassified. Apply the migration to restore their categories.
+clinics as unclassified. Apply the migration to restore their categories.
 
 ## Inactive sessions
 

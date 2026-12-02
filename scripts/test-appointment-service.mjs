@@ -26,12 +26,12 @@ function load(relativePath, mocks = {}) {
 }
 
 function fixture() {
-  const state = { user: { id: 'patient' }, appointment: null, clinicId: 'clinic', doctor: { id: 'doctor', name: 'Doctor', specialization: 'Dentistry', is_available: true }, bookingError: null, unavailableDate: null, calendarError: null, queriedDate: null }
+  const state = { user: { id: 'patient' }, appointment: null, clinicId: 'clinic', clinicVerified: true, clinicError: null, doctor: { id: 'doctor', name: 'Doctor', specialization: 'Dentistry', is_available: true }, bookingError: null, unavailableDate: null, calendarError: null, queriedDate: null }
   const admin = {
     from(table) {
       if (table === 'clinics') return { select: () => ({ eq: () => ({
-        single: async () => ({ data: { id: state.clinicId }, error: null }),
-        maybeSingle: async () => ({ data: { id: state.clinicId }, error: null }),
+        single: async () => ({ data: { id: state.clinicId, is_verified: state.clinicVerified }, error: state.clinicError }),
+        maybeSingle: async () => ({ data: { id: state.clinicId, is_verified: state.clinicVerified }, error: state.clinicError }),
       }) }) }
       if (table === 'doctors') {
         const query = { select: () => query, eq: () => query, single: async () => ({ data: state.doctor, error: null }) }
@@ -79,6 +79,7 @@ function fixture() {
   const { GET } = load('src/app/api/clinic/appointments/route.ts', {
     ...common,
     '@/lib/supabase/admin': { createAdminClient: () => admin },
+    '@/lib/privacy-masking': load('src/lib/privacy-masking.ts'),
   })
   return { state, POST, GET }
 }
@@ -105,6 +106,29 @@ test('missing or inappropriate services are rejected without creating an appoint
     assert.equal(response.status, 400)
     assert.equal(state.appointment, null)
   }
+})
+
+test('unverified or revoked clinics cannot receive patient booking requests', async () => {
+  const { state, POST } = fixture()
+  for (const verified of [false, null]) {
+    state.clinicVerified = verified
+    const response = await POST(request(valid))
+    assert.equal(response.status, 409)
+    assert.equal(response.body.code, 'CLINIC_UNAVAILABLE')
+    assert.equal(state.appointment, null)
+  }
+})
+
+test('verification lookup errors and verification changes during booking are reported', async () => {
+  const { state, POST } = fixture()
+  state.clinicError = { message: 'database unavailable' }
+  assert.equal((await POST(request(valid))).status, 500)
+  state.clinicError = null
+  state.bookingError = { code: 'P0001', message: 'Clinic is not verified for booking' }
+  const response = await POST(request(valid))
+  assert.equal(response.status, 409)
+  assert.equal(response.body.code, 'CLINIC_UNAVAILABLE')
+  assert.equal(state.appointment, null)
 })
 
 test('database errors do not report a successful booking', async () => {
