@@ -12,7 +12,7 @@ import ts from 'typescript'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 
-function fixture(directory, directoryError = null, chunks = ['Assistant response']) {
+function fixture(directory, directoryError = null, chunks = ['Assistant response'], missingClinicType = false) {
   const captured = {}
   class GoogleGenerativeAI {
     getGenerativeModel(options) {
@@ -34,7 +34,17 @@ function fixture(directory, directoryError = null, chunks = ['Assistant response
     select: (columns) => { captured.columns = columns; return query },
     eq: () => query,
     order: () => query,
-    limit: async () => ({ data: directory, error: directoryError }),
+    range: (start, end) => {
+      captured.ranges = [...(captured.ranges || []), [start, end]]
+      return query
+    },
+    overrideTypes: async () => {
+      const [start, end] = captured.ranges.at(-1)
+      if (missingClinicType && captured.columns.includes('clinic_type')) {
+        return { data: null, error: { code: '42703', message: 'column clinics.clinic_type does not exist' }, count: null }
+      }
+      return { data: directory?.slice(start, end + 1), error: directoryError, count: directory?.length }
+    },
   }
   const source = fs.readFileSync(path.join(root, 'src', 'app', 'api', 'ai', 'chat', 'route.ts'), 'utf8')
   const output = ts.transpileModule(source, {
@@ -67,17 +77,45 @@ test('clinic content remains untrusted message data, not a system instruction', 
   assert.equal(payload.userMessage, 'Help me find a clinic')
   assert.equal(payload.clinicDirectory[0].description, injected)
   assert.doesNotMatch(captured.columns, /daily_capacity/)
+  assert.match(captured.columns, /clinic_type/)
 })
 
 test('assistant instructions reflect session booking and disclose the limits of its capabilities', async () => {
   const { POST, captured } = fixture(null, { message: 'database unavailable' })
   await POST({ json: async () => ({ message: 'What sessions are available?', history: [] }) })
   assert.deepEqual(JSON.parse(captured.message).clinicDirectory, [])
+  assert.equal(JSON.parse(captured.message).clinicDirectoryAvailable, false)
   assert.match(captured.system, /morning session \(8 AM to noon\)/)
   assert.match(captured.system, /afternoon session \(1 PM to 5 PM\)/)
   assert.match(captured.system, /cannot see calendar exceptions or remaining capacity/)
   assert.match(captured.system, /cannot book, reschedule, cancel/)
   assert.doesNotMatch(captured.system, /9:00 AM|10:00 AM|4:30 PM/)
+})
+
+test('supplies all verified clinic pages and matching guidance', async () => {
+  const clinics = Array.from({ length: 1001 }, (_, index) => ({
+    id: `${index}`, name: `Clinic ${index}`, clinic_type: index === 1000 ? 'Dental' : null,
+    address: 'Manila', doctors: [],
+  }))
+  const { POST, captured } = fixture(clinics)
+  await POST({ json: async () => ({ message: 'Find a dental clinic in Manila', history: [] }) })
+  const payload = JSON.parse(captured.message)
+  assert.equal(payload.clinicDirectoryAvailable, true)
+  assert.equal(payload.clinicDirectory.length, 1001)
+  assert.equal(payload.clinicDirectory[1000].clinic_type, 'Dental')
+  assert.deepEqual(captured.ranges.map((range) => Array.from(range)), [[0, 999], [1000, 1999]])
+  assert.match(captured.system, /do not suggest unrelated clinics/)
+  assert.match(captured.system, /default doctor setups/)
+  assert.match(captured.system, /checks current availability/)
+})
+
+test('keeps clinic suggestions available if clinic categories have not been migrated', async () => {
+  const { POST, captured } = fixture([{ id: 'clinic', name: 'Clinic', doctors: [] }], null, ['Response'], true)
+  await POST({ json: async () => ({ message: 'Find a clinic', history: [] }) })
+  const payload = JSON.parse(captured.message)
+  assert.equal(payload.clinicDirectoryAvailable, true)
+  assert.equal(payload.clinicDirectory[0].clinic_type, null)
+  assert.doesNotMatch(captured.columns, /clinic_type/)
 })
 
 test('preserves conversation history when sending the latest message with directory data', async () => {
@@ -170,6 +208,7 @@ test('formats assistant lists and emphasis and links valid clinics', () => {
   assert.match(html, /<strong>Options<\/strong>/)
   assert.match(html, /<ul[^>]*>/)
   assert.match(html, new RegExp(`<a href="/patient/clinics\\?clinic=${id}"[^>]*>AppointCare</a>`))
+  assert.match(html, /rounded-lg border/)
   assert.match(html, /<a href="\/patient\/clinics"[^>]*>Clinic directory<\/a>/)
 })
 

@@ -5,7 +5,6 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { MessageCircle, X, Send, Bot, User, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import Link from 'next/link'
 import ReactMarkdown from 'react-markdown'
 
 const CLINIC_LINK = /^\/patient\/clinics(?:\?clinic=[0-9a-f-]{36})?$/i
@@ -18,10 +17,13 @@ export function MessageContent({ content }: { content: string }) {
       <ReactMarkdown
         skipHtml
         components={{
+          // Reload the directory so it applies a new clinic query even when already open.
           a: ({ href, children }) => href && CLINIC_LINK.test(href) ? (
-            <Link href={href} className="font-semibold text-[#27684e] underline underline-offset-2 hover:text-[#174c40]">
+            <a href={href} className={href.includes('?clinic=')
+              ? 'inline-block rounded-lg border border-[#a7cbb0] bg-[#edf7ee] px-3 py-1 font-semibold text-[#174c40] hover:bg-[#dff0df]'
+              : 'font-semibold text-[#27684e] underline underline-offset-2 hover:text-[#174c40]'}>
               {children}
-            </Link>
+            </a>
           ) : <>{children}</>,
           img: ({ alt }) => <>{alt}</>,
         }}
