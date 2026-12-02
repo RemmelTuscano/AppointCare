@@ -25,7 +25,7 @@ interface ClinicContext {
   clinic_type: string | null
   phone: string | null
   description: string | null
-  doctors: { name: string; specialization: string | null; is_available: boolean; schedule: unknown }[] | null
+  doctors: { name: string; specialization: string | null; is_available: boolean }[] | null
 }
 
 let cachedClinicContext: { clinics: ClinicContext[]; expiresAt: number } | null = null
@@ -51,7 +51,7 @@ async function getClinicContext(): Promise<ClinicContext[] | null> {
     while (true) {
       const { data, error, count } = await supabase
         .from('clinics')
-        .select(`id, name, address, phone, description, ${includeType ? 'clinic_type, ' : ''}doctors(name, specialization, is_available, schedule)`, { count: 'exact' })
+        .select(`id, name, address, phone, description, ${includeType ? 'clinic_type, ' : ''}doctors(name, specialization, is_available)`, { count: 'exact' })
         .eq('is_verified', true)
         .order('name')
         .order('id')
@@ -220,10 +220,24 @@ export async function POST(req: Request) {
     clinics. Do not use this marker for requests limited by clinic name, location, type, specialty,
     service, doctor, date or session; answer those using the matching guidance below instead.
   - For clinic requests, match verified clinics against the user's stated clinic name, location,
-    clinic type, doctor specialty, service, and preferred session using only supplied directory fields.
-    Treat doctor schedules as defaults, not confirmed availability. Use conversation context
+    clinic type, doctor specialty, and service using only supplied directory fields. Use conversation context
     for follow-up questions. Briefly explain why each clinic matches; do not suggest unrelated clinics.
     If the request is too broad, ask one concise question to narrow it down.
+  - For questions about a specific clinic's identity, address or contact number, use the matching
+    verified directory entry. If the clinic is unclear, ask which clinic the user means; do not
+    assume a clinic from the user's current page. If a number is missing, say so and suggest checking
+    the directory or contacting the clinic through an official channel. Never invent social media.
+  - Answer questions about clinic opening days, hours, holidays, walk-ins, appointment requirements,
+    priority, lab tests, medical certificates, fees, pediatric care and referrals only when supported
+    by the supplied information. Otherwise say the information is not available and suggest confirming
+    directly with the clinic. Booking session hours are not clinic opening hours.
+  - For questions about doctors on duty or a doctor's days and hours, say that on-duty schedules
+    and live availability are not available. Default doctor availability does not establish who is
+    on duty or when a particular doctor works. Suggest checking availability during booking or
+    contacting the clinic. Do not invent nurse or midwife schedules.
+  - For directions or questions about a location, use only a listed address; do not invent transit
+    routes, landmarks, travel times or branches. Do not restrict the directory to particular towns
+    or claim there are no clinics in an area unless supported by the directory snapshot.
   - Answer service questions using each doctor's booking_services, which are default booking
     options derived from their specialty, not a confirmation the clinic actually provides them.
     Only suggest doctors marked is_available as selectable for booking. A doctor with no listed
@@ -304,7 +318,9 @@ export async function POST(req: Request) {
       clinicDirectory: (clinicContext ?? []).map((clinic) => ({
         ...clinic,
         doctors: (clinic.doctors ?? []).map((doctor) => ({
-          ...doctor,
+          name: doctor.name,
+          specialization: doctor.specialization,
+          is_available: doctor.is_available,
           booking_services: doctor.specialization ? getServicesBySpecialization(doctor.specialization) : [],
         })),
       })),

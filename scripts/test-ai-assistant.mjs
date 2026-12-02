@@ -169,6 +169,36 @@ test('supplies the same service options as patient booking, without claiming liv
   assert.match(captured.system, /confirm the service with the clinic/)
 })
 
+test('grounds clinic questions in directory details without treating doctor schedules as live', async () => {
+  const clinic = {
+    id: 'a2dc7180-1234-1234-1234-123456789abc',
+    name: 'Example Clinic',
+    address: 'Example address',
+    phone: '09123456789',
+    doctors: [{ name: 'Doctor', specialization: 'Dentistry', is_available: true, schedule: 'Monday 8 AM' }],
+  }
+  const { POST, captured } = fixture([clinic])
+  await POST({ json: async () => ({
+    message: 'What time are you open and who is on duty today?',
+    history: [
+      { role: 'user', content: 'Tell me about Example Clinic' },
+      { role: 'assistant', content: 'Example Clinic is in the directory.' },
+    ],
+  }) })
+  const payload = JSON.parse(captured.message)
+  assert.equal(payload.clinicDirectory[0].address, clinic.address)
+  assert.equal(payload.clinicDirectory[0].phone, clinic.phone)
+  assert.equal(payload.clinicDirectory[0].doctors[0].is_available, true)
+  assert.equal(payload.clinicDirectory[0].doctors[0].schedule, undefined)
+  assert.doesNotMatch(captured.columns, /schedule/)
+  assert.match(captured.system, /ask which clinic the user means/)
+  assert.match(captured.system, /Booking session hours are not clinic opening hours/)
+  assert.match(captured.system, /on-duty schedules\s+and live availability are not available/)
+  assert.match(captured.system, /do not invent transit\s+routes/)
+  assert.match(captured.system, /cannot book, reschedule, cancel/)
+  assert.match(captured.system, /Never ask users to send medical records, identifying details/)
+})
+
 test('supplies only types actually registered, including unverified and unclassified clinics', async () => {
   const verified = [{ id: '1', name: 'Verified', clinic_type: 'Dental', doctors: null }]
   const registered = [...verified, { id: '2', clinic_type: 'Pediatrics' }, { id: '3', clinic_type: null }]
