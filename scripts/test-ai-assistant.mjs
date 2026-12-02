@@ -49,7 +49,10 @@ function fixture(directory, directoryError = null, chunks = ['Assistant response
     let end
     const query = {
       select: (value) => { columns = value; return query },
-      eq: () => query,
+      eq: (column, value) => {
+        captured.filters = [...(captured.filters || []), [column, value]]
+        return query
+      },
       order: () => query,
       range: (first, last) => {
         start = first
@@ -187,6 +190,63 @@ test('distinguishes an empty registered type list from an unavailable directory'
   assert.equal(payload.registeredClinicTypesAvailable, true)
   assert.deepEqual(payload.registeredClinicTypes, [])
   assert.match(captured.system, /no types are registered if the list is empty/)
+})
+
+test('lists every verified clinic with selectable links and default doctor status', async () => {
+  const clinics = Array.from({ length: 1001 }, (_, index) => ({
+    id: `${index.toString(16).padStart(8, '0')}-1234-1234-1234-123456789abc`,
+    name: index === 0 ? 'Care [One]' : `Clinic ${index}`,
+    doctors: index === 0 ? [{ is_available: true }] : null,
+  }))
+  const { POST, captured } = fixture(clinics, null, ['  <LIST_', 'ALL_VERIFIED_', 'CLINICS/>'])
+  const response = await POST({ json: async () => ({
+    message: 'What clinics are available?',
+    history: [{ role: 'user', content: 'Tell me about AppointCare' }],
+  }) })
+  const text = await response.text()
+  assert.equal((text.match(/\/patient\/clinics\?clinic=/g) || []).length, 1001)
+  assert.match(text, /Care \\\[One\\\]/)
+  assert.match(text, /Doctor marked available/)
+  assert.match(text, /No doctor marked available/)
+  assert.match(text, /not live availability/)
+  assert.match(text, /\[Clinic directory\]\(\/patient\/clinics\)/)
+  assert.doesNotMatch(text, /LIST_ALL_VERIFIED_CLINICS/)
+  assert.deepEqual(captured.filters.map((filter) => Array.from(filter)), [['is_verified', true], ['is_verified', true]])
+  assert.match(captured.system, /unfiltered list of available, verified, or all clinics/)
+  assert.match(captured.system, /Do not use this marker for requests limited by clinic name/)
+  assert.match(renderMessage(text), new RegExp(`<a href="/patient/clinics\\?clinic=${clinics[0].id}"[^>]*>Care \\[One\\]</a>`))
+})
+
+test('reports an empty or unavailable clinic directory without inventing clinics', async () => {
+  for (const [clinics, error, expected] of [
+    [[], null, /no verified clinics/i],
+    [null, { message: 'database unavailable' }, /temporarily unavailable/i],
+  ]) {
+    const { POST } = fixture(clinics, error, ['<LIST_ALL_VERIFIED_CLINICS/>'])
+    const response = await POST({ json: async () => ({
+      message: 'Show all clinics',
+      history: [{ role: 'user', content: 'Tell me about AppointCare' }],
+    }) })
+    const text = await response.text()
+    assert.match(text, expected)
+    assert.match(text, /\[Clinic directory\]\(\/patient\/clinics\)/)
+    assert.doesNotMatch(text, /\?clinic=/)
+  }
+})
+
+test('handles common unfiltered clinic questions directly without relying on the model', async () => {
+  for (const message of ['What clinics are available?', 'Show me all available clinics in the system', 'available clinic']) {
+    const { POST, captured } = fixture([{ id: 'a2dc7180-1234-1234-1234-123456789abc', name: 'Clinic', doctors: [] }])
+    const response = await POST({ json: async () => ({ message, history: [{ role: 'assistant', content: 'Hello!' }] }) })
+    assert.match(await response.text(), /\[Clinic\]\(\/patient\/clinics\?clinic=a2dc7180-1234-1234-1234-123456789abc\)/)
+    assert.equal(captured.message, undefined)
+  }
+})
+
+test('preserves ordinary streamed answers that do not request the complete list', async () => {
+  const { POST } = fixture([], null, ['<LI', 'nk to the directory'])
+  const response = await POST({ json: async () => ({ message: 'Find a dental clinic', history: [] }) })
+  assert.equal(await response.text(), '<LInk to the directory')
 })
 
 test('preserves conversation history when sending the latest message with directory data', async () => {

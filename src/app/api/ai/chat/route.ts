@@ -5,6 +5,13 @@ import { clinicCategory, type ClinicCategory } from '@/lib/clinic-types'
 import { getServicesBySpecialization } from '@/lib/services'
 
 const gemini = new GoogleGenerativeAI(process.env.GEMINI_API_KEY ?? '')
+const ALL_CLINICS_MARKER = '<LIST_ALL_VERIFIED_CLINICS/>'
+const ALL_CLINICS_REQUEST = /^(?:(?:what|which)\s+(?:are\s+)?|(?:show|list|display|find)\s+(?:me\s+)?|(?:can|could)\s+you\s+(?:show|list|display|find)\s+(?:me\s+)?)?(?:(?:all|the)\s+)*(?:(?:available|verified|registered)\s+)?clinics?(?:\s+(?:are|is)\s+(?:available|verified|registered))?(?:\s+(?:in|on)\s+(?:the\s+)?(?:system|app|appointcare))?$/i
+const RESPONSE_HEADERS = {
+  'Content-Type': 'text/plain; charset=utf-8',
+  'Cache-Control': 'no-cache, no-transform',
+  'X-Content-Type-Options': 'nosniff',
+}
 
 interface ChatHistoryMessage {
   role: 'user' | 'assistant'
@@ -157,6 +164,22 @@ function repairClinicLinks(text: string, clinics: ClinicContext[]) {
   )
 }
 
+function formatAllClinics(clinics: ClinicContext[] | null) {
+  const directoryLink = '[Clinic directory](/patient/clinics)'
+  if (!clinics) return `The clinic directory is temporarily unavailable. Please try the ${directoryLink}.`
+  if (clinics.length === 0) return `There are no verified clinics in the directory right now. Visit the ${directoryLink}.`
+
+  const entries = clinics.map((clinic) => {
+    const name = clinic.name.replace(/[\r\n]+/g, ' ').replace(/[\\`*_[\]<>]/g, '\\$&')
+    const status = clinic.doctors?.some((doctor) => doctor.is_available)
+      ? 'Doctor marked available'
+      : 'No doctor marked available'
+    return `- [${name}](/patient/clinics?clinic=${clinic.id}) - ${status}`
+  })
+
+  return `Here are all verified clinics in the directory:\n\n${entries.join('\n')}\n\nDoctor status reflects default settings, not live availability. Booking checks current availability.\n\n${directoryLink}`
+}
+
 export async function POST(req: Request) {
   try {
     const { message, history } = await req.json()
@@ -166,6 +189,12 @@ export async function POST(req: Request) {
         { error: 'A message is required' },
         { status: 400 }
       )
+    }
+
+    const previousMessages = normalizeHistory(history)
+    const normalizedMessage = message.trim().replace(/[?.!]+$/g, '').replace(/\s+/g, ' ')
+    if (!previousMessages.some((item) => item.role === 'user') && ALL_CLINICS_REQUEST.test(normalizedMessage)) {
+      return new Response(formatAllClinics(await getClinicContext()), { headers: RESPONSE_HEADERS })
     }
 
     if (!process.env.GEMINI_API_KEY) {
@@ -185,6 +214,11 @@ export async function POST(req: Request) {
   Scope:
   - Explain clinic discovery, patient registration, booking, cancellation requests, reminders,
     account navigation and general clinic staff workflows. Redirect unrelated requests politely.
+  - If the user asks for an unfiltered list of available, verified, or all clinics in the system,
+    respond with exactly ${ALL_CLINICS_MARKER} and nothing else, even if directory data is unavailable.
+    This includes requests such as "what clinics are available?" and follow-ups asking to show all
+    clinics. Do not use this marker for requests limited by clinic name, location, type, specialty,
+    service, doctor, date or session; answer those using the matching guidance below instead.
   - For clinic requests, match verified clinics against the user's stated clinic name, location,
     clinic type, doctor specialty, service, and preferred session using only supplied directory fields.
     Treat doctor schedules as defaults, not confirmed availability. Use conversation context
@@ -254,7 +288,7 @@ export async function POST(req: Request) {
     })
 
     const chat = model.startChat({
-      history: normalizeHistory(history).slice(-10).map((item) => ({
+      history: previousMessages.slice(-10).map((item) => ({
         role: item.role,
         parts: [{ text: item.content }],
       })),
@@ -282,14 +316,32 @@ export async function POST(req: Request) {
       async start(controller) {
         try {
           let pending = ''
+          let opening = ''
+          let checkingMarker = true
           for await (const chunk of result.stream) {
-            pending += chunk.text()
+            const text = chunk.text()
+            if (checkingMarker) {
+              opening += text
+              const trimmed = opening.trimStart()
+              if (trimmed.startsWith(ALL_CLINICS_MARKER)) {
+                controller.enqueue(encoder.encode(formatAllClinics(clinicContext)))
+                controller.close()
+                return
+              }
+              if (ALL_CLINICS_MARKER.startsWith(trimmed)) continue
+              checkingMarker = false
+              pending += opening
+              opening = ''
+            } else {
+              pending += text
+            }
             const partialLink = pending.match(/\[[^\]\n]*(?:\](?:\([^)\n]*)?)?$/)
             const readyLength = partialLink?.index ?? pending.length
             const ready = pending.slice(0, readyLength)
             pending = pending.slice(readyLength)
             if (ready) controller.enqueue(encoder.encode(repairClinicLinks(ready, clinicContext ?? [])))
           }
+          if (checkingMarker) pending += opening
           if (pending) controller.enqueue(encoder.encode(repairClinicLinks(pending, clinicContext ?? [])))
           controller.close()
         } catch (error) {
@@ -300,11 +352,7 @@ export async function POST(req: Request) {
     })
 
     return new Response(stream, {
-      headers: {
-        'Content-Type': 'text/plain; charset=utf-8',
-        'Cache-Control': 'no-cache, no-transform',
-        'X-Content-Type-Options': 'nosniff',
-      },
+      headers: RESPONSE_HEADERS,
     })
   } catch (error) {
     console.error('AI Chat Error:', error)
