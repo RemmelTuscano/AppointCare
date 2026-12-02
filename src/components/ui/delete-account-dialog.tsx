@@ -41,7 +41,7 @@ export function DeleteAccountDialog() {
         </DialogHeader>
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            This permanently deletes your profile, appointments, and notifications. This cannot be undone.
+            This permanently deletes your profile, appointments, notifications, and submitted ID. This cannot be undone.
           </p>
           <div className="space-y-2">
             <Label htmlFor="delete-confirm">Type DELETE to confirm</Label>

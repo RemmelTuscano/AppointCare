@@ -3,7 +3,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { ChangePasswordDialog } from '@/components/ui/change-password-dialog'
 import { DeleteAccountDialog } from '@/components/ui/delete-account-dialog'
-import { KeyRound, MapPin, UserRound, Stethoscope } from 'lucide-react'
+import { IdentitySubmission } from '@/components/ui/identity-submission'
+import { BadgeCheck, KeyRound, MapPin, UserRound, Stethoscope } from 'lucide-react'
 import Link from 'next/link'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
@@ -51,6 +52,10 @@ export default async function AccountPage() {
     throw new Error('Could not load your profile. Please try again.')
   }
   const preferences = profile?.notification_preferences || user?.user_metadata?.notification_preferences || { email: true, sms: true }
+  const { data: identity, error: identityError } = await supabase
+    .from('user_identity_verifications').select('status').eq('user_id', user.id).maybeSingle()
+  if (identityError) console.error('Unable to load identity verification status:', identityError.message)
+  const verified = identity?.status === 'approved' && Boolean(user.email_confirmed_at)
 
   return (
     <div className="space-y-7">
@@ -71,7 +76,7 @@ export default async function AccountPage() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Full name</p>
-                <p className="text-lg text-emerald-950">{profile?.full_name || 'Not set'}</p>
+                <p className="flex items-center gap-1 text-lg text-emerald-950">{profile?.full_name || 'Not set'}{verified && <><BadgeCheck className="size-5 text-emerald-700" aria-hidden="true" /><span className="sr-only">Verified account</span></>}</p>
               </div>
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Email</p>
@@ -87,6 +92,18 @@ export default async function AccountPage() {
               </div>
             </div>
             <Button asChild className="mt-4"><Link href="/patient/account/edit">Edit Profile</Link></Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Identity verification</CardTitle>
+            <CardDescription>An administrator reviews your ID; OCR does not authenticate it.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {identityError
+              ? <p role="alert" className="text-sm text-red-700">Identity verification is temporarily unavailable.</p>
+              : <IdentitySubmission status={identity?.status ?? null} />}
           </CardContent>
         </Card>
 

@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { requireAdminClient } from '@/lib/supabase/admin-access'
 import { isClinicPermitPath } from '@/lib/supabase/permit-path'
 import { maskEmail, maskPhone } from '@/lib/privacy-masking'
+import { DocumentOcr } from '@/components/ui/document-ocr'
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(value))
@@ -75,6 +76,7 @@ export default async function AdminClinicDetailsPage({ params }: { params: Promi
                   <p className="text-xs text-muted-foreground">
                     File path: {clinic.permit_url}
                   </p>
+                  <DocumentOcr url={permitSignedUrl} isPdf={clinic.permit_url?.endsWith('.pdf') ?? false} />
                 </div>
               ) : (
                 <p className="text-sm text-muted-foreground">

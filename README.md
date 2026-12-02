@@ -63,6 +63,36 @@ Do not grant administrator access automatically based on `profiles.role` or user
 
 ## Clinic registration
 
+### Permit OCR for administrators
+
+On the admin clinic review page, **Scan document text** reads the existing permit in the
+administrator's browser using Tesseract. OCR assets are prepared from installed packages
+before `npm run dev` and `npm run build`; document contents are not sent to an OCR service.
+English image permits and PDFs of up to 20 pages are supported. OCR can be inaccurate and
+does not verify a document's authenticity. Administrators must review the original permit
+and make the clinic verification decision separately.
+
+### User identity verification
+
+Before deploying, apply `scripts/migrations/20261202040000_user_identity_verification.sql`
+in the Supabase SQL Editor for each environment and verify that the identity bucket is private
+and its restrictive policy is active. Patients can submit a JPG, PNG, GIF or PDF (maximum 4 MB)
+from their account. Administrators review the original document and optional browser-local OCR
+on the user detail page. OCR is not proof of authenticity. Only administrator approval plus
+confirmed email grants the badge; changing the profile name requires a new ID review.
+
+The private ID is retained until 90 days after review, or removed during account deletion.
+Pending IDs remain until reviewed or the account is deleted. Set `IDENTITY_CLEANUP_SECRET`
+to a unique random secret of at least 32 characters and configure a trusted external scheduler
+to POST to `/api/admin/identity/cleanup` with `Authorization: Bearer <secret>` at least every
+five minutes. Configure this **before enabling ID uploads**. Cleanup is asynchronous and may run
+late if the scheduler or storage fails; monitor failures and the response's `backlog` flag, retry
+until the backlog is clear, and alert on missed runs. The endpoint removes expired IDs, previous
+versions, and abandoned uploads. Its stale-upload recovery assumes the Vercel upload function's
+60-second maximum duration. Account deletion waits if an ID upload is still being finalized.
+Uploads are disabled unless the cleanup secret is configured and a backlog-free cleanup has
+succeeded in the preceding 15 minutes. OCR text is not stored by the application.
+
 ### Email verification for manual signup
 
 Patient and clinic email/password registrations use Supabase's six-digit signup code.
