@@ -79,6 +79,10 @@ SMTP provider can deliver authentication emails. For example:
 
 Supabase controls code expiry and resend rate limits. Users who leave the signup screen
 can return to it and choose **Already have a verification code?** to verify or resend.
+If signup reports an existing account, the code-entry screen lets users finish an
+unconfirmed signup or resend its code; sign in instead if the email is already confirmed. Verification does not
+change an existing account's role or replace its original signup details; patient and clinic
+accounts require separate email addresses.
 Email confirmation must be enabled in Supabase itself: the app cannot enforce it if
 the provider automatically confirms new accounts. Test delivery and verification in each
 environment. Google sign-in and existing accounts are unchanged.

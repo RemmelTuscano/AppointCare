@@ -29,7 +29,7 @@ function find(element, predicate) {
   return null
 }
 
-function fixture(clinicType, session = null) {
+function fixture(clinicType, session = null, signUpError = null) {
   const calls = []
   const errors = []
   const signOuts = []
@@ -50,7 +50,7 @@ function fixture(clinicType, session = null) {
     'react/jsx-runtime': require('react/jsx-runtime'),
     'next/navigation': { useRouter: () => ({ push() {} }) },
     '@/lib/supabase/client': { createClient: () => ({ auth: {
-      signUp: async data => { calls.push(data); return { data: { session }, error: null } },
+      signUp: async data => { calls.push(data); return { data: { session }, error: signUpError } },
       signOut: async options => { signOuts.push(options); return { error: null } },
     } }) },
     '@/lib/utils': { getSiteUrl: () => 'https://example.test' },
@@ -111,9 +111,27 @@ test('reports when Supabase automatically confirms signup instead of sending a c
   assert.ok(errors.some(error => error.includes('Email verification is not enabled')))
 })
 
-function verificationFixture({ verifyError = null, signOutError = null, resendError = null, session = {} } = {}) {
+test('only duplicate signup errors offer recovery; other provider errors remain visible', async () => {
+  for (const signUpError of [
+    { code: 'email_exists', message: 'Email exists' },
+    { message: 'User already registered' },
+  ]) {
+    const { clinicForm, errors } = fixture('Dental', null, signUpError)
+    await clinicForm.props.onSubmit({ preventDefault() {} })
+    assert.ok(errors.includes('clinic@gmail.com'))
+    assert.ok(errors.some(error => error.includes('enter or resend the code')))
+  }
+  const { clinicForm, errors } = fixture('Dental', null, { code: 'over_email_send_rate_limit', message: 'Too many requests' })
+  await clinicForm.props.onSubmit({ preventDefault() {} })
+  assert.ok(errors.includes('Too many requests'))
+  assert.ok(!errors.includes('clinic@gmail.com'))
+})
+
+function verificationFixture({ verifyError = null, signOutError = null, resendError = null, session = {}, signUpError = null, startInVerification = true } = {}) {
   const pageState = []
   const verificationState = []
+  const clinicState = []
+  const patientState = []
   const calls = []
   const navigations = []
   let state = pageState
@@ -123,6 +141,13 @@ function verificationFixture({ verifyError = null, signOutError = null, resendEr
       useState(initial) {
         const currentState = state
         const position = index++
+        if (currentState === clinicState && initial && typeof initial === 'object' && 'clinicName' in initial) {
+          initial = { ...initial, clinicName: 'Clinic', clinicType: 'Dental', email: 'clinic@gmail.com', address: 'Address',
+            phone: '09171234567', password: 'password', confirmPassword: 'password' }
+        } else if (currentState === patientState && initial && typeof initial === 'object' && 'fullname' in initial) {
+          initial = { ...initial, fullname: 'Patient', email: 'patient@gmail.com', address: 'Address',
+            phone: '09171234567', password: 'password', confirmPassword: 'password' }
+        }
         if (!(position in currentState)) currentState[position] = initial
         return [currentState[position], value => { currentState[position] = value }]
       },
@@ -131,6 +156,7 @@ function verificationFixture({ verifyError = null, signOutError = null, resendEr
     'react/jsx-runtime': require('react/jsx-runtime'),
     'next/navigation': { useRouter: () => ({ push: path => navigations.push(path), refresh() {} }) },
     '@/lib/supabase/client': { createClient: () => ({ auth: {
+      signUp: async params => { calls.push(['signUp', params]); return { data: { session: null }, error: signUpError } },
       verifyOtp: async params => { calls.push(['verify', params]); return { data: { session }, error: verifyError } },
       signOut: async params => { calls.push(['signOut', params]); return { error: signOutError } },
       resend: async params => { calls.push(['resend', params]); return { error: resendError } },
@@ -158,14 +184,28 @@ function verificationFixture({ verifyError = null, signOutError = null, resendEr
     return loaded.exports.default()
   }
   const page = renderPage()
-  find(page, node => node.type === 'button' && node.props.children === 'Already have a verification code?').props.onClick()
-  const verification = find(renderPage(), node => node.type?.name === 'SignupVerification')
+  if (startInVerification) {
+    find(page, node => node.type === 'button' && node.props.children === 'Already have a verification code?').props.onClick()
+  }
+  function renderClinicForm() {
+    const clinic = find(renderPage(), node => node.type?.name === 'ClinicSignupForm')
+    state = clinicState
+    index = 0
+    return clinic.type(clinic.props)
+  }
+  function renderPatientForm() {
+    const patient = find(renderPage(), node => node.type?.name === 'PatientSignupForm')
+    state = patientState
+    index = 0
+    return patient.type(patient.props)
+  }
   function renderVerification() {
+    const verification = find(renderPage(), node => node.type?.name === 'SignupVerification')
     state = verificationState
     index = 0
     return verification.type(verification.props)
   }
-  return { renderVerification, calls, navigations }
+  return { renderPage, renderClinicForm, renderPatientForm, renderVerification, calls, navigations }
 }
 
 function enterVerification(fixture, email, code) {
@@ -175,6 +215,38 @@ function enterVerification(fixture, email, code) {
   find(form, node => node.props?.id === 'verification-code').props.onChange({ target: { value: code } })
   return fixture.renderVerification()
 }
+
+test('an existing unconfirmed clinic signup can proceed to code recovery without creating another account', async () => {
+  const fixture = verificationFixture({
+    signUpError: { code: 'user_already_exists', message: 'User already registered' },
+    startInVerification: false,
+  })
+  await fixture.renderClinicForm().props.onSubmit({ preventDefault() {} })
+  let form = fixture.renderVerification()
+  assert.match(find(form, node => node.props?.role === 'alert').props.children, /signup is incomplete/)
+  assert.equal(find(form, node => node.props?.id === 'verification-email').props.value, 'clinic@gmail.com')
+  assert.match(find(form, node => node.props?.role === 'status').props.children, /enter the code.*or request a new one/)
+  find(form, node => node.props?.children === 'Resend code').props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(fixture.calls[1][0], 'resend')
+  assert.equal(fixture.calls[1][1].type, 'signup')
+  assert.equal(fixture.calls[1][1].email, 'clinic@gmail.com')
+  form = enterVerification(fixture, 'clinic@gmail.com', '012345')
+  await form.props.onSubmit({ preventDefault() {} })
+  assert.deepEqual(fixture.calls.map(call => call[0]), ['signUp', 'resend', 'verify', 'signOut'])
+  assert.match(fixture.navigations[0], /^\/login\?message=/)
+})
+
+test('successful patient and clinic signups open the code input directly', async () => {
+  for (const [formName, email] of [['renderPatientForm', 'patient@gmail.com'], ['renderClinicForm', 'clinic@gmail.com']]) {
+    const fixture = verificationFixture({ startInVerification: false })
+    await fixture[formName]().props.onSubmit({ preventDefault() {} })
+    const form = fixture.renderVerification()
+    assert.equal(find(form, node => node.props?.id === 'verification-email').props.value, email)
+    assert.ok(find(form, node => node.props?.id === 'verification-code'))
+    assert.ok(find(form, node => node.props?.children === 'Resend code'))
+  }
+})
 
 test('verifies a six-digit signup code including a leading zero and signs out before login', async () => {
   const fixture = verificationFixture()

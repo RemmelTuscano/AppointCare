@@ -224,12 +224,14 @@ export default function SignupPage({ onSwitchToLogin }: { onSwitchToLogin?: () =
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [verificationEmail, setVerificationEmail] = useState<string | null>(null)
+  const [verificationError, setVerificationError] = useState('')
   const addressListId = useId()
 
   const handleSignup = async (e: React.FormEvent, role: 'patient' | 'clinic', formData: SignupFormData) => {
     e.preventDefault()
     setLoading(true)
     setError('')
+    setVerificationError('')
 
     if (!supabase) {
       setError('Supabase is not configured. Add your environment variables to enable signup.')
@@ -280,7 +282,12 @@ export default function SignupPage({ onSwitchToLogin }: { onSwitchToLogin?: () =
       })
 
       if (signUpError) {
-        setError(signUpError.message)
+        if (signUpError.code === 'user_already_exists' || signUpError.code === 'email_exists' || /^user already registered\.?$/i.test(signUpError.message)) {
+          setVerificationError('We could not create a new account for this email. If signup is incomplete, enter or resend the code; otherwise, sign in. Patient and clinic accounts require separate email addresses.')
+          setVerificationEmail(email)
+        } else {
+          setError(signUpError.message)
+        }
         return
       }
 
@@ -326,6 +333,7 @@ export default function SignupPage({ onSwitchToLogin }: { onSwitchToLogin?: () =
           {verificationEmail !== null ? (
             <SignupVerification
               initialEmail={verificationEmail}
+              initialError={verificationError}
               onVerified={() => {
                 router.push('/login?message=Email%20verified.%20Please%20sign%20in.')
                 router.refresh()
@@ -353,7 +361,7 @@ export default function SignupPage({ onSwitchToLogin }: { onSwitchToLogin?: () =
                 </TabsContent>
               </Tabs>
               <div className="mt-5 text-center text-xs sm:text-sm">
-                <button type="button" className="font-medium text-[#27684e] underline" onClick={() => setVerificationEmail('')}>
+                <button type="button" className="font-medium text-[#27684e] underline" onClick={() => { setVerificationError(''); setVerificationEmail('') }}>
                   Already have a verification code?
                 </button>
               </div>
@@ -365,8 +373,9 @@ export default function SignupPage({ onSwitchToLogin }: { onSwitchToLogin?: () =
   )
 }
 
-function SignupVerification({ initialEmail, onVerified, onBack }: {
+function SignupVerification({ initialEmail, initialError, onVerified, onBack }: {
   initialEmail: string
+  initialError: string
   onVerified: () => void
   onBack: () => void
 }) {
@@ -374,9 +383,9 @@ function SignupVerification({ initialEmail, onVerified, onBack }: {
   const [email, setEmail] = useState(initialEmail)
   const [code, setCode] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(initialError)
   const [notice, setNotice] = useState(initialEmail
-    ? 'If this address can be verified, a code has been sent to your email.'
+    ? 'If this address can be verified, enter the code from your email or request a new one.'
     : '')
   const [verified, setVerified] = useState(false)
 
@@ -568,7 +577,7 @@ function PatientSignupForm({ onSubmit, loading, error, addressListId }: { onSubm
 
   return (
     <form onSubmit={(e) => onSubmit(e, 'patient', formData)} className="space-y-3 sm:space-y-4">
-      {error && <div className="rounded-lg border border-red-200 bg-red-50 p-2 sm:p-3 text-xs sm:text-sm text-red-600 flex items-center gap-2"><AlertCircle className="h-3 w-3 sm:h-4 sm:w-4 flex-shrink-0" /><span>{error}</span></div>}
+      {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2 sm:p-3 text-xs sm:text-sm text-red-600 flex items-center gap-2"><AlertCircle className="h-3 w-3 sm:h-4 sm:w-4 flex-shrink-0" /><span>{error}</span></div>}
 
       <div className="space-y-1.5 sm:space-y-2">
         <Label className="text-xs sm:text-sm">Fullname</Label>
@@ -761,7 +770,7 @@ function ClinicSignupForm({ onSubmit, loading, error, addressListId }: { onSubmi
 
   return (
     <form onSubmit={(e) => onSubmit(e, 'clinic', formData)} className="space-y-3 sm:space-y-4">
-      {error && <div className="rounded-lg border border-red-200 bg-red-50 p-2 sm:p-3 text-xs sm:text-sm text-red-600 flex items-center gap-2"><AlertCircle className="h-3 w-3 sm:h-4 sm:w-4 flex-shrink-0" /><span>{error}</span></div>}
+      {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2 sm:p-3 text-xs sm:text-sm text-red-600 flex items-center gap-2"><AlertCircle className="h-3 w-3 sm:h-4 sm:w-4 flex-shrink-0" /><span>{error}</span></div>}
 
       <div className="space-y-1.5 sm:space-y-2">
         <Label className="text-xs sm:text-sm">Clinic Name</Label>
