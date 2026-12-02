@@ -12,7 +12,20 @@ import ts from 'typescript'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 
-function fixture(directory, directoryError = null, chunks = ['Assistant response'], missingClinicType = false) {
+function loadLibrary(file) {
+  const source = fs.readFileSync(path.join(root, 'src', 'lib', file), 'utf8')
+  const output = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  const loadedModule = { exports: {} }
+  vm.runInNewContext(output, { module: loadedModule, exports: loadedModule.exports })
+  return loadedModule.exports
+}
+
+const services = loadLibrary('services.ts')
+const clinicTypes = loadLibrary('clinic-types.ts')
+
+function fixture(directory, directoryError = null, chunks = ['Assistant response'], missingClinicType = false, registeredClinics = directory) {
   const captured = {}
   class GoogleGenerativeAI {
     getGenerativeModel(options) {
@@ -30,21 +43,32 @@ function fixture(directory, directoryError = null, chunks = ['Assistant response
       }
     }
   }
-  const query = {
-    select: (columns) => { captured.columns = columns; return query },
-    eq: () => query,
-    order: () => query,
-    range: (start, end) => {
-      captured.ranges = [...(captured.ranges || []), [start, end]]
-      return query
-    },
-    overrideTypes: async () => {
-      const [start, end] = captured.ranges.at(-1)
-      if (missingClinicType && captured.columns.includes('clinic_type')) {
-        return { data: null, error: { code: '42703', message: 'column clinics.clinic_type does not exist' }, count: null }
-      }
-      return { data: directory?.slice(start, end + 1), error: directoryError, count: directory?.length }
-    },
+  function createQuery() {
+    let columns
+    let start
+    let end
+    const query = {
+      select: (value) => { columns = value; return query },
+      eq: () => query,
+      order: () => query,
+      range: (first, last) => {
+        start = first
+        end = last
+        if (columns !== 'id, clinic_type') {
+          captured.columns = columns
+          captured.ranges = [...(captured.ranges || []), [start, end]]
+        }
+        return query
+      },
+      overrideTypes: async () => {
+        if (missingClinicType && columns.includes('clinic_type')) {
+          return { data: null, error: { code: '42703', message: 'column clinics.clinic_type does not exist' }, count: null }
+        }
+        const data = columns === 'id, clinic_type' ? registeredClinics : directory
+        return { data: data?.slice(start, end + 1), error: directoryError, count: data?.length }
+      },
+    }
+    return query
   }
   const source = fs.readFileSync(path.join(root, 'src', 'app', 'api', 'ai', 'chat', 'route.ts'), 'utf8')
   const output = ts.transpileModule(source, {
@@ -57,8 +81,10 @@ function fixture(directory, directoryError = null, chunks = ['Assistant response
     console: { error() {} },
     require(name) {
       if (name === '@google/generative-ai') return { GoogleGenerativeAI }
-      if (name === '@supabase/supabase-js') return { createClient: () => ({ from: () => query }) }
+      if (name === '@supabase/supabase-js') return { createClient: () => ({ from: () => createQuery() }) }
       if (name === 'next/server') return { NextResponse: { json: (body, options) => Response.json(body, options) } }
+      if (name === '@/lib/services') return services
+      if (name === '@/lib/clinic-types') return clinicTypes
       throw new Error(`Unexpected import: ${name}`)
     },
   })
@@ -103,6 +129,7 @@ test('supplies all verified clinic pages and matching guidance', async () => {
   assert.equal(payload.clinicDirectoryAvailable, true)
   assert.equal(payload.clinicDirectory.length, 1001)
   assert.equal(payload.clinicDirectory[1000].clinic_type, 'Dental')
+  assert.deepEqual(payload.registeredClinicTypes, ['Unclassified', 'Dental'])
   assert.deepEqual(captured.ranges.map((range) => Array.from(range)), [[0, 999], [1000, 1999]])
   assert.match(captured.system, /do not suggest unrelated clinics/)
   assert.match(captured.system, /default doctor setups/)
@@ -115,7 +142,51 @@ test('keeps clinic suggestions available if clinic categories have not been migr
   const payload = JSON.parse(captured.message)
   assert.equal(payload.clinicDirectoryAvailable, true)
   assert.equal(payload.clinicDirectory[0].clinic_type, null)
+  assert.equal(payload.registeredClinicTypesAvailable, false)
   assert.doesNotMatch(captured.columns, /clinic_type/)
+})
+
+test('supplies the same service options as patient booking, without claiming live availability', async () => {
+  const doctors = [
+    { name: 'Dentist', specialization: 'dentistry', is_available: true },
+    { name: 'Inactive', specialization: 'Pediatrics', is_available: false },
+    { name: 'Unknown specialty', specialization: 'Other', is_available: true },
+    { name: 'No specialty', specialization: null, is_available: true },
+  ]
+  const { POST, captured } = fixture([{ id: 'clinic', name: 'Clinic', doctors }])
+  await POST({ json: async () => ({ message: 'Is a doctor available for an extraction?', history: [] }) })
+  const [dentist, inactive, unknown, noSpecialty] = JSON.parse(captured.message).clinicDirectory[0].doctors
+  assert.deepEqual(dentist.booking_services, Array.from(services.getServicesBySpecialization('dentistry')))
+  assert.ok(dentist.booking_services.includes('Extraction'))
+  assert.equal(inactive.is_available, false)
+  assert.deepEqual(unknown.booking_services, Array.from(services.getServicesBySpecialization('Other')))
+  assert.deepEqual(noSpecialty.booking_services, [])
+  assert.match(captured.system, /Only suggest doctors marked is_available/)
+  assert.match(captured.system, /not a live check for a date or session/)
+  assert.match(captured.system, /confirm the service with the clinic/)
+})
+
+test('supplies only types actually registered, including unverified and unclassified clinics', async () => {
+  const verified = [{ id: '1', name: 'Verified', clinic_type: 'Dental', doctors: null }]
+  const registered = [...verified, { id: '2', clinic_type: 'Pediatrics' }, { id: '3', clinic_type: null }]
+  const { POST, captured } = fixture(verified, null, ['Response'], false, registered)
+  await POST({ json: async () => ({ message: 'What clinic types are registered?', history: [] }) })
+  const payload = JSON.parse(captured.message)
+  assert.equal(payload.registeredClinicTypesAvailable, true)
+  assert.deepEqual(payload.registeredClinicTypes, ['Dental', 'Pediatrics', 'Unclassified'])
+  assert.equal(payload.clinicDirectory.length, 1)
+  assert.deepEqual(payload.clinicDirectory[0].doctors, [])
+  assert.match(captured.system, /includes\s+unverified clinics/)
+  assert.match(captured.system, /does not imply a verified or bookable clinic/)
+})
+
+test('distinguishes an empty registered type list from an unavailable directory', async () => {
+  const { POST, captured } = fixture([])
+  await POST({ json: async () => ({ message: 'What types are registered?', history: [] }) })
+  const payload = JSON.parse(captured.message)
+  assert.equal(payload.registeredClinicTypesAvailable, true)
+  assert.deepEqual(payload.registeredClinicTypes, [])
+  assert.match(captured.system, /no types are registered if the list is empty/)
 })
 
 test('preserves conversation history when sending the latest message with directory data', async () => {
