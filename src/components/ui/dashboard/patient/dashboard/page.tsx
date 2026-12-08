@@ -58,6 +58,7 @@ export default function PatientDashboard() {
       </header>
 
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {!loading && !error && <DashboardAppointmentStats appointments={appointments} scope="patient" />}
       <Card className="overflow-hidden">
         <CardHeader className="px-4 sm:px-6 py-4 sm:py-5">
           <CardTitle className="font-heading text-base sm:text-lg text-foreground">Recent appointments</CardTitle>
@@ -94,7 +95,6 @@ export default function PatientDashboard() {
           )}
         </CardContent>
       </Card>
-      {!loading && !error && <DashboardAppointmentStats appointments={appointments} scope="patient" />}
     </div>
   )
 }

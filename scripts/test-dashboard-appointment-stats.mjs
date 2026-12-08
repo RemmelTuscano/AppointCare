@@ -146,9 +146,14 @@ for (const scope of ['patient', 'clinic']) {
       : 'src/components/ui/dashboard/clinic/dashboard/dashboard/page.tsx'
     const page = load(file, mocks).default
     const render = () => { index = 0; return page() }
-    let stats = find(render(), Stats)[0]
+    const tree = render()
+    let stats = find(tree, Stats)[0]
     assert.equal(stats.props.scope, scope)
     assert.equal(stats.props.appointments, rows)
+    if (scope === 'patient') {
+      const sections = tree.props.children
+      assert.ok(sections.indexOf(stats) < sections.findIndex((section) => text(section).includes('Recent appointments')))
+    }
 
     states = [[], false, 'Could not load appointments.']
     const failed = render()
