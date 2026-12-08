@@ -16,16 +16,16 @@ import { ClinicRatings } from '@/components/ui/clinic-ratings'
 import { getAppointmentPage } from '@/lib/appointment-pagination'
 import { AppointmentPagination } from '@/components/ui/dashboard/appointment-pagination'
 
-const categoryDetails: Record<ClinicCategory, { icon: LucideIcon; description: string }> = {
-  'General Medicine': { icon: Stethoscope, description: 'Everyday care and consultations' },
-  Dental: { icon: Smile, description: 'Oral health and dental care' },
-  Pediatrics: { icon: Baby, description: 'Care for children and families' },
-  'OB-GYN': { icon: HeartPulse, description: 'Obstetric and gynecologic care' },
-  'Specialty Medicine': { icon: Activity, description: 'Explore specialized care' },
-  'Diagnostic Laboratory': { icon: FlaskConical, description: 'Laboratory and diagnostic services' },
-  'Medical Imaging': { icon: ScanLine, description: 'Imaging and diagnostic services' },
-  'Physical Therapy': { icon: PersonStanding, description: 'Movement and rehabilitation care' },
-  Unclassified: { icon: ClipboardList, description: 'Clinics without a listed type' },
+const categoryDetails: Record<ClinicCategory, { icon: LucideIcon; description: string; surface: string; accent: string }> = {
+  'General Medicine': { icon: Stethoscope, description: 'Everyday care and consultations', surface: 'border-emerald-200 bg-emerald-50', accent: 'bg-emerald-100 text-emerald-800' },
+  Dental: { icon: Smile, description: 'Oral health and dental care', surface: 'border-sky-200 bg-sky-50', accent: 'bg-sky-100 text-sky-800' },
+  Pediatrics: { icon: Baby, description: 'Care for children and families', surface: 'border-amber-200 bg-amber-50', accent: 'bg-amber-100 text-amber-800' },
+  'OB-GYN': { icon: HeartPulse, description: 'Obstetric and gynecologic care', surface: 'border-rose-200 bg-rose-50', accent: 'bg-rose-100 text-rose-800' },
+  'Specialty Medicine': { icon: Activity, description: 'Explore specialized care', surface: 'border-violet-200 bg-violet-50', accent: 'bg-violet-100 text-violet-800' },
+  'Diagnostic Laboratory': { icon: FlaskConical, description: 'Laboratory and diagnostic services', surface: 'border-cyan-200 bg-cyan-50', accent: 'bg-cyan-100 text-cyan-800' },
+  'Medical Imaging': { icon: ScanLine, description: 'Imaging and diagnostic services', surface: 'border-indigo-200 bg-indigo-50', accent: 'bg-indigo-100 text-indigo-800' },
+  'Physical Therapy': { icon: PersonStanding, description: 'Movement and rehabilitation care', surface: 'border-teal-200 bg-teal-50', accent: 'bg-teal-100 text-teal-800' },
+  Unclassified: { icon: ClipboardList, description: 'Clinics without a listed type', surface: 'border-slate-200 bg-slate-50', accent: 'bg-slate-200 text-slate-800' },
 }
 
 type ClinicDoctor = {
@@ -80,6 +80,7 @@ export default function PatientClinics() {
   }
   const categoryClinics = clinics.filter((clinic) => clinicCategory(clinic.clinic_type) === selectedCategory)
   const categoryPage = getAppointmentPage(categoryClinics, clinicPage)
+  const SelectedCategoryIcon = selectedCategory ? categoryDetails[selectedCategory].icon : null
 
   useEffect(() => {
     const fetchClinics = async () => {
@@ -269,24 +270,24 @@ export default function PatientClinics() {
             </CardHeader>
             <CardContent className="grid gap-3 px-4 pb-4 sm:grid-cols-2 sm:px-6 sm:pb-6 xl:grid-cols-3">
               {categories.map((category) => {
-                const { icon: Icon, description } = categoryDetails[category]
+                const { icon: Icon, description, surface, accent } = categoryDetails[category]
                 const count = clinics.filter((clinic) => clinicCategory(clinic.clinic_type) === category).length
                 return (
                   <button
                     key={category}
                     type="button"
                     onClick={() => { setSelectedCategory(category); setClinicPage(1) }}
-                    className="flex items-start gap-3 rounded-md border border-border/80 bg-muted/45 p-4 text-left transition-colors hover:border-primary/25 hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className={`group flex items-start gap-3 rounded-xl border p-4 text-left transition-all hover:shadow-md motion-safe:hover:-translate-y-0.5 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${surface}`}
                   >
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-card text-primary">
-                      <Icon aria-hidden="true" className="size-4" />
+                    <span className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${accent}`}>
+                      <Icon aria-hidden="true" className="size-5" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-foreground">{category}</span>
-                      <span className="mt-1 block text-xs text-muted-foreground">{description}</span>
-                      <span className="mt-2 block text-xs text-muted-foreground">{count} clinic{count === 1 ? '' : 's'}</span>
+                      <span className="block text-sm font-semibold text-slate-950">{category}</span>
+                      <span className="mt-1 block text-xs text-slate-600">{description}</span>
+                      <span className={`mt-3 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${accent}`}>{count} clinic{count === 1 ? '' : 's'}</span>
                     </span>
-                    <ChevronRight aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
+                    <ChevronRight aria-hidden="true" className="mt-1 size-4 shrink-0 text-slate-600 transition-transform motion-safe:group-hover:translate-x-0.5 motion-reduce:transition-none" />
                   </button>
                 )
               })}
@@ -299,15 +300,20 @@ export default function PatientClinics() {
         <Button variant="ghost" className="px-0 text-emerald-800" onClick={() => setSelectedCategory(null)}>
           <ArrowLeft className="mr-2 size-4" /> Back to clinic types
         </Button>
-        <div>
-          <h2 className="font-heading text-xl font-medium text-foreground sm:text-2xl">{selectedCategory}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{categoryClinics.length} clinic{categoryClinics.length === 1 ? '' : 's'} in this category</p>
+        <div className={`flex items-center gap-4 rounded-xl border p-4 sm:p-5 ${categoryDetails[selectedCategory].surface}`}>
+          <span className={`flex size-12 shrink-0 items-center justify-center rounded-lg ${categoryDetails[selectedCategory].accent}`}>
+            {SelectedCategoryIcon && <SelectedCategoryIcon aria-hidden="true" className="size-6" />}
+          </span>
+          <div>
+            <h2 className="font-heading text-xl font-medium text-slate-950 sm:text-2xl">{selectedCategory}</h2>
+            <p className="mt-1 text-sm text-slate-700">{categoryClinics.length} clinic{categoryClinics.length === 1 ? '' : 's'} in this category</p>
+          </div>
         </div>
         <div className="grid max-h-[min(70vh,48rem)] gap-4 overflow-y-auto overflow-x-hidden pb-4 pr-2 md:grid-cols-2">
           {categoryPage.items.map((clinic) => (
             <Card key={clinic.id} className="flex h-full flex-col">
               <CardHeader className="flex flex-row items-start gap-3 space-y-0 p-5 pb-0">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-primary"><Building2 aria-hidden="true" className="size-5" /></span>
+                <span className={`flex size-10 shrink-0 items-center justify-center rounded-md ${categoryDetails[selectedCategory].accent}`}><Building2 aria-hidden="true" className="size-5" /></span>
                 <div className="min-w-0">
                   <p className="text-xs text-muted-foreground">{clinic.is_verified ? 'Verified clinic' : 'Pending verification'}</p>
                   <CardTitle className="mt-1 break-words font-heading text-base text-foreground sm:text-lg">
