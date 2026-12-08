@@ -129,6 +129,30 @@ where id = 'REPLACE-WITH-VERIFIED-USER-UUID'::uuid;
 
 Do not grant administrator access automatically based on `profiles.role` or user metadata.
 
+## Changing a password
+
+The patient and clinic account pages send a six-digit PIN to the confirmed account
+email before changing a password. The server verifies the PIN using a separate
+Supabase recovery session for the signed-in user and then updates the password;
+the browser's existing session is not replaced. A PIN is single-use. If the
+password update is rejected after verification, request a new PIN. If the result
+is uncertain, try signing in before retrying.
+
+Before deploying, configure the Supabase **Reset password** email template to
+include `{{ .Token }}` as the PIN, set the email OTP length to six digits, and
+ensure the SMTP provider delivers the message. Preserve any recovery links needed
+by other clients. Supabase controls PIN expiration and resend/verification rate
+limits. Sending a PIN uses the password-recovery flow and may invalidate an earlier
+recovery request. Test email delivery, invalid and expired PINs, and an actual
+password change with a test account in each environment. If the Supabase project
+requires the current password for password changes, that policy must be reconciled
+with this flow; rejected updates are shown to the user.
+
+This PIN requirement is enforced by AppointCare's change-password endpoint, not
+globally by Supabase for direct Auth API calls. Supabase's **Secure password change**
+setting requires reauthentication only for sessions older than 24 hours; it does
+not enforce a PIN for every direct password update from a recent session.
+
 ## Daily accommodation priority
 
 Before deploying, apply `scripts/migrations/20261202050000_appointment_confirmation_time.sql`
