@@ -48,9 +48,12 @@ test('admin directory and profiles display account roles without calling users p
   const rows = ['patient', 'clinic', 'admin'].map((role, i) => ({ id: String(i), role, full_name: 'Example' }))
   const query = {
     select() { return this },
-    order: async () => ({ data: rows }),
+    order() { return this },
+    async range() { return { data: rows, error: null, count: rows.length } },
     eq(_column, id) { this.id = id; return this },
     async single() { return { data: rows[Number(this.id)] } },
+    async maybeSingle() { return { data: null, error: null } },
+    async in() { return { data: [], error: null } },
   }
   const mocks = {
     ...baseMocks,
@@ -58,10 +61,19 @@ test('admin directory and profiles display account roles without calling users p
     'next/navigation': { notFound: () => { throw new Error('not found') } },
     '@/lib/supabase/admin-access': { requireAdminClient: async () => ({ from: () => query }) },
     '@/lib/privacy-masking': { maskEmail: () => '', maskPhone: () => '' },
+    '@/lib/directory-pagination': { DIRECTORY_PAGE_SIZE: 10, directoryPage: () => 1 },
+    '@/components/ui/dashboard/directory-pagination': { DirectoryPagination: () => null },
+    '@/lib/identity-verification': {
+      IDENTITY_BUCKET: 'identity-documents',
+      identityDocumentUrlLifetime: () => 0,
+      isIdentityDocumentPath: () => false,
+    },
+    '@/components/ui/document-ocr': { DocumentOcr: () => null },
+    '@/components/ui/identity-review': { IdentityReview: () => null },
   }
   const directory = load(path.join('src', 'app', '(dashboard)', 'admin', 'users', 'page.tsx'), mocks).default
   const profile = load(path.join('src', 'app', '(dashboard)', 'admin', 'users', '[id]', 'page.tsx'), mocks).default
-  const page = await directory()
+  const page = await directory({ searchParams: Promise.resolve({}) })
   for (const label of ['user', 'clinic', 'admin']) {
     assert.ok(find(page, node => node.type === 'span' && node.props.children === label))
   }

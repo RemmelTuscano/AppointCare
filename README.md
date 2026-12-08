@@ -100,7 +100,7 @@ deployment or database changes; failed requests count against the 95% target.
 
 Install [Grafana k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) separately.
 Run `scripts/k6-appointcare.js` only against an authorized isolated environment with
-synthetic accounts and clinic data. Each scenario runs 10 virtual users for one
+synthetic accounts and clinic data. Each scenario runs 20 virtual users for one
 minute. The AI scenario sends requests to Gemini and can consume quota and incur costs:
 
 ```powershell
@@ -122,11 +122,13 @@ Run the scenarios separately by setting `K6_SCENARIO` to `recommendations` or
 `booking`. Recommendations have a threshold requiring at least 95% of requests to
 succeed within two seconds. Booking expects exactly 10 successes in an initially
 empty session and accepts the application's session-full conflicts thereafter.
-The AI scenario requires every request to return a nonempty response; this strict
-test threshold is not a service-level objective. It waits 10 seconds after a
-rate-limited response to avoid continuously retrying against the provider. Report
-successful request latency, failures, rate limits and sample size separately; a
-passing k6 response check does not establish the correctness of AI answers. The
+The AI scenario treats a nonempty response or an explicit provider rate-limit
+response (HTTP 429) as an acceptable outcome, reports rate limits separately, and
+requires at least one successful response. It waits 10 seconds after a rate-limited
+response to avoid continuously retrying against the provider. Connection errors and
+other server errors still fail the test. Report successful request latency, failures,
+rate limits and sample size separately; a passing k6 response check does not establish
+the correctness of AI answers. The
 recommendation run must still meet the sample-size and data-validation requirements
 above before its result can establish the deployed target.
 

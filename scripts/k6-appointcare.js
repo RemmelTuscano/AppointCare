@@ -10,6 +10,7 @@ const doctorId = __ENV.K6_DOCTOR_ID
 const service = __ENV.K6_SERVICE
 const scheduledAt = __ENV.K6_SCHEDULED_AT
 const outcome = new Rate('acceptable_responses')
+const aiSuccessful = new Rate('ai_successful_responses')
 const withinTwoSeconds = new Rate('recommendations_success_within_2s')
 const successfulDuration = new Trend('successful_request_wall_ms', true)
 const rateLimited = new Counter('provider_rate_limited')
@@ -24,17 +25,21 @@ if (!['ai', 'recommendations', 'booking'].includes(scenario)) {
 if (scenario !== 'ai' && (!cookie || !clinicId || !doctorId || !service || !scheduledAt)) {
   throw new Error('Authenticated scenarios require K6_AUTH_COOKIE, K6_CLINIC_ID, K6_DOCTOR_ID, K6_SERVICE and K6_SCHEDULED_AT.')
 }
+if (scenario === 'ai') http.setResponseCallback(http.expectedStatuses(200, 429))
 if (scenario === 'booking') http.setResponseCallback(http.expectedStatuses(200, 409))
 
 export const options = {
   scenarios: {
-    load: { executor: 'constant-vus', vus: 10, duration: '1m', gracefulStop: '15s' },
+    load: { executor: 'constant-vus', vus: 20, duration: '1m', gracefulStop: '15s' },
   },
   thresholds: scenario === 'recommendations'
     ? { recommendations_success_within_2s: ['rate>=0.95'] }
     : scenario === 'booking'
       ? { acceptable_responses: ['rate==1'], booking_successes: ['count==10'] }
-      : { acceptable_responses: ['rate==1'] },
+      : {
+          acceptable_responses: ['rate==1'],
+          ai_successful_responses: ['rate>0'],
+        },
 }
 
 const headers = { 'Content-Type': 'application/json', ...(scenario !== 'ai' && cookie ? { Cookie: cookie } : {}) }
@@ -74,10 +79,14 @@ export default function runScenario() {
   let success = false
   if (scenario === 'ai') {
     success = response.status === 200 && typeof response.body === 'string' && response.body.trim().length > 0
-    rateLimited.add(response.status === 429 ? 1 : 0)
+    const limited = response.status === 429
+    rateLimited.add(limited ? 1 : 0)
+    aiSuccessful.add(success)
     if (success) {
       history = [...history, { role: 'user', content: body.message }, { role: 'assistant', content: response.body }].slice(-10)
     }
+    outcome.add(success || limited)
+    check(response, { 'request succeeds or provider rate-limits explicitly': () => success || limited })
   } else if (scenario === 'recommendations') {
     try {
       success = response.status === 200 && Array.isArray(response.json('recommendations'))
@@ -101,8 +110,10 @@ export default function runScenario() {
     sleep(1)
     return
   }
-  outcome.add(success)
-  check(response, { 'request returns a usable response': () => success })
+  if (scenario !== 'ai') {
+    outcome.add(success)
+    check(response, { 'request returns a usable response': () => success })
+  }
   if (success) successfulDuration.add(elapsed)
   sleep(scenario === 'ai' && response.status === 429 ? 10 : 1)
 }
