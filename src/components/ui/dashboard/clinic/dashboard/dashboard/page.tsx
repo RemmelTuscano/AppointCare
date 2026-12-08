@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Calendar, CheckCircle, Clock, Hash, UserRound, type LucideIcon } from 'lucide-react'
+import { Hash, UserRound } from 'lucide-react'
+import { DashboardAppointmentStats } from '@/components/ui/dashboard/dashboard-appointment-stats'
 import { formatScheduleId } from '@/lib/schedule-id'
 import { formatDoctorName } from '@/lib/doctor-name'
 import { getClinicDailyConfirmedAppointments } from '@/lib/clinic-appointment-filters'
@@ -23,7 +24,8 @@ type ClinicAppointment = {
 
 export default function ClinicDashboard() {
   const [appointments, setAppointments] = useState<ClinicAppointment[]>([])
-  const [stats, setStats] = useState({ total: 0, pending: 0, confirmed: 0 })
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const supabase = createClient()
   const today = new Date()
   const dailyConfirmedAppointments = getClinicDailyConfirmedAppointments(appointments, today)
@@ -31,39 +33,27 @@ export default function ClinicDashboard() {
 
   useEffect(() => {
     const fetchAppointments = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      const user = session?.user
-      if (!user) return
-
-      const { data: clinic } = await supabase
-        .from('clinics')
-        .select('id')
-        .eq('user_id', user.id)
-        .maybeSingle()
-
-      if (!clinic) return
-
-      // Fetch via endpoint to ensure patient names are reliably resolved
-      const res = await fetch(`/api/clinic/appointments?clinicId=${clinic.id}`)
-      let list: ClinicAppointment[] = []
-      if (res.ok) {
+      try {
+        if (!supabase) throw new Error('Database service is not configured.')
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+        if (sessionError || !session?.user) throw new Error('Your session has expired. Please sign in again.')
+        const { data: clinic, error: clinicError } = await supabase
+          .from('clinics')
+          .select('id')
+          .eq('user_id', session.user.id)
+          .maybeSingle()
+        if (clinicError || !clinic) throw new Error('Could not load your clinic profile.')
+        const res = await fetch(`/api/clinic/appointments?clinicId=${encodeURIComponent(clinic.id)}`)
         const payload = await res.json()
-        list = (payload.appointments || []) as ClinicAppointment[]
-      } else {
-        const { data } = await supabase
-          .from('appointments')
-          .select('id, created_at, status, scheduled_at, service, notes, patient:profiles(full_name), doctor:doctors(name)')
-          .eq('clinic_id', clinic.id)
-          .order('scheduled_at', { ascending: false })
-        list = (data || []) as ClinicAppointment[]
+        if (!res.ok) throw new Error(payload.error || 'Could not load clinic appointments.')
+        if (!Array.isArray(payload.appointments)) throw new Error('The appointment list could not be read.')
+        setAppointments(payload.appointments as ClinicAppointment[])
+      } catch (caught) {
+        console.error('Could not load clinic dashboard appointments:', caught)
+        setError('Could not load clinic appointments. Please refresh the page or sign in again.')
+      } finally {
+        setLoading(false)
       }
-
-      setAppointments(list)
-      setStats({
-        total: list.length,
-        pending: list.filter((appointment) => appointment.status === 'pending').length,
-        confirmed: list.filter((appointment) => appointment.status === 'confirmed').length,
-      })
     }
 
     fetchAppointments()
@@ -77,11 +67,9 @@ export default function ClinicDashboard() {
         <p className="mt-2 text-xs sm:text-sm text-muted-foreground">Keep track of patient appointments and care requests in one place.</p>
       </header>
 
-      <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-3">
-        <StatCard title="Total appointments" value={stats.total} icon={Calendar} color="blue" />
-        <StatCard title="Pending" value={stats.pending} icon={Clock} color="yellow" />
-        <StatCard title="Confirmed" value={stats.confirmed} icon={CheckCircle} color="green" />
-      </div>
+      {loading ? <p className="text-sm text-muted-foreground">Loading appointments...</p> : error ? (
+        <p role="alert" className="text-sm text-red-700">{error}</p>
+      ) : <DashboardAppointmentStats appointments={appointments} scope="clinic" />}
 
       <PopularityCharts scope="clinic" />
 
@@ -91,7 +79,9 @@ export default function ClinicDashboard() {
           <p className="text-xs sm:text-sm text-muted-foreground">{new Intl.DateTimeFormat('en-US', { dateStyle: 'full', timeZone: 'Asia/Manila' }).format(today)}</p>
         </CardHeader>
         <CardContent className="space-y-3 sm:space-y-4 px-4 sm:px-6 py-4 sm:py-5">
-          {dailyConfirmedAppointments.length === 0 ? (
+          {loading ? <p className="text-sm text-muted-foreground">Loading appointments...</p> : error ? (
+            <p className="text-sm text-muted-foreground">Appointments are unavailable.</p>
+          ) : dailyConfirmedAppointments.length === 0 ? (
             <p className="text-xs sm:text-sm text-gray-500">No clinic-confirmed appointments scheduled for today.</p>
           ) : (
             dailyConfirmedAppointments.map((appointment) => (
@@ -121,7 +111,7 @@ export default function ClinicDashboard() {
           <CardTitle className="font-heading text-base sm:text-lg text-foreground">Recent appointments</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 px-4 sm:px-6 py-4 sm:py-5">
-          {recentAppointments.length === 0 ? <p className="text-sm text-muted-foreground">No appointments found.</p> : recentAppointments.map((appointment) => (
+          {loading ? <p className="text-sm text-muted-foreground">Loading appointments...</p> : error ? <p className="text-sm text-muted-foreground">Appointments are unavailable.</p> : recentAppointments.length === 0 ? <p className="text-sm text-muted-foreground">No appointments found.</p> : recentAppointments.map((appointment) => (
             <div key={appointment.id} className="rounded-md border border-border/80 bg-muted/45 p-3">
               <p className="font-semibold text-emerald-950">{appointment.patient?.full_name || 'Patient'} · {formatScheduleId(appointment.id)}</p>
               <p className="mt-1 text-sm text-muted-foreground">{formatAppointmentSession(appointment.scheduled_at)} · {appointment.status}</p>
@@ -130,25 +120,5 @@ export default function ClinicDashboard() {
         </CardContent>
       </Card>
     </div>
-  )
-}
-
-function StatCard({ title, value, icon: Icon, color }: { title: string; value: number; icon: LucideIcon; color: 'blue' | 'yellow' | 'green' }) {
-  const palette = {
-    blue: 'bg-sky-100 text-sky-700',
-    yellow: 'bg-amber-100 text-amber-700',
-    green: 'bg-teal-100 text-teal-800',
-  }
-
-  return (
-    <Card className="transition-transform duration-200 hover:-translate-y-0.5">
-      <CardContent className="flex items-center justify-between p-3 sm:p-4 md:p-6">
-        <div>
-          <p className="text-[10px] sm:text-xs md:text-sm font-medium text-muted-foreground">{title}</p>
-          <p className="mt-1 sm:mt-2 font-heading text-xl sm:text-2xl md:text-3xl font-semibold text-foreground">{value}</p>
-        </div>
-        <div className={`rounded-lg p-2 sm:p-3 ${palette[color]}`}><Icon className="size-4 sm:size-5 md:size-6" /></div>
-      </CardContent>
-    </Card>
   )
 }

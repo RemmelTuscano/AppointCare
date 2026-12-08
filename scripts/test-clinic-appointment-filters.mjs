@@ -165,7 +165,7 @@ test('clinic dashboard places recent appointments immediately after today’s co
     created_at: new Date().toISOString(), patient: { full_name: 'Example Patient' }, doctor: { name: 'Lee' },
     service: 'Checkup', notes: null,
   }]
-  const states = [rows, { total: 1, pending: 0, confirmed: 1 }]
+  const states = [rows, false, null]
   let stateIndex = 0
   const wrapper = (tag) => function Wrapper({ children, ...props }) {
     return React.createElement(tag, props, children)
@@ -176,6 +176,7 @@ test('clinic dashboard places recent appointments immediately after today’s co
     'lucide-react': { Calendar: () => null, CheckCircle: () => null, Clock: () => null, Hash: () => null, UserRound: () => null },
     '@/components/ui/card': { Card: wrapper('section'), CardHeader: wrapper('header'), CardContent: wrapper('div'), CardTitle: wrapper('h2') },
     '@/components/ui/dashboard/popularity-charts': { PopularityCharts: () => null },
+    '@/components/ui/dashboard/dashboard-appointment-stats': { DashboardAppointmentStats: () => null },
     '@/lib/appointment-session': sessions,
     '@/lib/clinic-appointment-filters': filters,
     '@/lib/doctor-name': load('src/lib/doctor-name.ts'),
