@@ -34,7 +34,7 @@ const filters = load('src/lib/clinic-appointment-filters.ts', {
   '@/lib/doctor-calendar': calendar,
   '@/lib/appointment-session': sessions,
 })
-const { filterClinicAppointments, getClinicDailyConfirmedAppointments, groupClinicDailyConfirmedAppointments, groupAppointmentsByServiceAndDoctor } = filters
+const { filterClinicAppointments, getClinicDailyConfirmedAppointments, groupClinicDailyConfirmedAppointments, groupAppointmentsByServiceAndDoctor, sortDailyAppointmentsByConfirmation } = filters
 
 test('daily groups distinguish services and doctor IDs, including unassigned fields', () => {
   const rows = [
@@ -46,6 +46,27 @@ test('daily groups distinguish services and doctor IDs, including unassigned fie
   ]
   const groups = groupAppointmentsByServiceAndDoctor(rows)
   assert.deepEqual(Array.from(groups, group => ids(group.appointments)), [['a', 'c'], ['b'], ['d'], ['e']])
+})
+
+test('daily priority orders groups and patients by newest confirmation, with legacy records last', () => {
+  const rows = [
+    { id: 'legacy-b', confirmed_at: null, scheduled_at: '2026-01-08T00:00:00Z', service: 'B', doctor: null },
+    { id: 'old-a', confirmed_at: '2026-01-01T10:00:00Z', scheduled_at: '2026-01-08T00:00:00Z', service: 'A', doctor: null },
+    { id: 'new-b', confirmed_at: '2026-01-03T10:00:00Z', scheduled_at: '2026-01-08T00:00:00Z', service: 'B', doctor: null },
+    { id: 'new-a', confirmed_at: '2026-01-02T10:00:00Z', scheduled_at: '2026-01-08T00:00:00Z', service: 'A', doctor: null },
+    { id: 'legacy-a', confirmed_at: null, scheduled_at: '2026-01-08T00:00:00Z', service: 'B', doctor: null },
+  ]
+  const groups = groupAppointmentsByServiceAndDoctor(sortDailyAppointmentsByConfirmation(rows))
+  assert.deepEqual(Array.from(groups, group => ids(group.appointments)), [['new-b', 'legacy-a', 'legacy-b'], ['new-a', 'old-a']])
+  assert.equal(rows[0].id, 'legacy-b')
+})
+
+test('confirmation priority preserves sub-millisecond approval order', () => {
+  const rows = [
+    { id: 'a', confirmed_at: '2026-01-03T10:00:00.123001Z', scheduled_at: '2026-01-08T00:00:00Z' },
+    { id: 'b', confirmed_at: '2026-01-03T18:00:00.123999+08:00', scheduled_at: '2026-01-08T00:00:00Z' },
+  ]
+  assert.deepEqual(ids(sortDailyAppointmentsByConfirmation(rows)), ['b', 'a'])
 })
 
 test('daily accommodation groups only confirmed appointments on the Manila date', () => {
@@ -103,8 +124,9 @@ test('daily clinic schedule includes only confirmed appointments on that date in
 
 test('daily accommodation renders separate session sections and hides unconfirmed appointments', () => {
   const rows = [
-    { id: 'm', status: 'confirmed', scheduled_at: '2026-01-08T00:00:00Z', patient: { full_name: 'Morning Patient' }, doctor: { id: 'doctor', name: 'Santos' }, service: 'Checkup' },
-    { id: 'a', status: 'confirmed', scheduled_at: '2026-01-08T05:00:00Z', patient: { full_name: 'Afternoon Patient' }, doctor: null, service: null },
+    { id: 'm', status: 'confirmed', confirmed_at: '2026-01-01T00:00:00Z', scheduled_at: '2026-01-08T00:00:00Z', patient: { full_name: 'Morning Patient' }, doctor: { id: 'doctor', name: 'Santos' }, service: 'Checkup' },
+    { id: 'n', status: 'confirmed', confirmed_at: '2026-01-02T00:00:00Z', scheduled_at: '2026-01-08T00:00:00Z', patient: { full_name: 'Newest Patient' }, doctor: { id: 'doctor', name: 'Santos' }, service: 'Checkup' },
+    { id: 'a', status: 'confirmed', confirmed_at: null, scheduled_at: '2026-01-08T05:00:00Z', patient: { full_name: 'Afternoon Patient' }, doctor: null, service: null },
     { id: 'p', status: 'pending', scheduled_at: '2026-01-08T00:00:00Z', patient: { full_name: 'Pending Patient' }, doctor: null, service: null },
   ]
   const states = [rows, new Date('2026-01-08T08:00:00Z'), false, null, 0]
@@ -130,6 +152,7 @@ test('daily accommodation renders separate session sections and hides unconfirme
   assert.equal(sections.length, 2)
   assert.match(sections[0], /Morning session/)
   assert.match(sections[0], /Morning Patient/)
+  assert.ok(html.indexOf('Newest Patient') < html.indexOf('Morning Patient'))
   assert.match(sections[1], /Afternoon session/)
   assert.match(sections[1], /Afternoon Patient/)
   assert.doesNotMatch(html, /Pending Patient/)

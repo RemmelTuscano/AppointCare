@@ -6,7 +6,7 @@ import { CalendarDays, Hash, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { APPOINTMENT_SESSIONS } from '@/lib/appointment-session'
-import { groupAppointmentsByServiceAndDoctor, groupClinicDailyConfirmedAppointments } from '@/lib/clinic-appointment-filters'
+import { groupAppointmentsByServiceAndDoctor, groupClinicDailyConfirmedAppointments, sortDailyAppointmentsByConfirmation } from '@/lib/clinic-appointment-filters'
 import { formatDoctorName } from '@/lib/doctor-name'
 import { formatScheduleId } from '@/lib/schedule-id'
 import { createClient } from '@/lib/supabase/client'
@@ -15,6 +15,7 @@ type DailyAppointment = {
   id: string
   status: string
   scheduled_at: string
+  confirmed_at: string | null
   service: string | null
   patient: { full_name: string | null } | null
   doctor: { id: string; name: string | null } | null
@@ -88,7 +89,7 @@ export default function DailyAccommodation() {
         <div>
           <p className="text-sm font-medium text-emerald-700">Clinic workspace</p>
           <h1 className="mt-1 text-2xl font-bold text-emerald-950 sm:text-3xl">Daily Accommodation</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Today’s confirmed appointments in Philippine time. The list refreshes every minute.</p>
+          <p className="mt-2 text-sm text-muted-foreground">Today’s confirmed appointments in Philippine time, grouped by service and doctor. Groups with newer approvals appear first, as do newer approvals within each group. The list refreshes every minute.</p>
           {dateLabel && <p className="mt-2 flex items-center gap-2 text-sm font-medium text-emerald-800"><CalendarDays className="size-4" />{dateLabel}</p>}
         </div>
         <Button asChild variant="outline"><Link href="/clinic/appointments">Manage appointments</Link></Button>
@@ -110,7 +111,7 @@ export default function DailyAccommodation() {
               <CardContent className="space-y-3">
                 {groups[session.value].length === 0 ? (
                   <p className="py-4 text-sm text-muted-foreground">No confirmed appointments for this session.</p>
-                ) : groupAppointmentsByServiceAndDoctor(groups[session.value]).map((group) => (
+                ) : groupAppointmentsByServiceAndDoctor(sortDailyAppointmentsByConfirmation(groups[session.value])).map((group) => (
                   <section key={JSON.stringify([group.service, group.doctor?.id ?? null])} className="rounded-md border border-border p-4">
                     <h3 className="font-semibold text-emerald-950">{group.service || 'Service not recorded'}</h3>
                     <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><UserRound className="size-4" />{formatDoctorName(group.doctor?.name, 'Doctor not assigned')}</p>

@@ -42,7 +42,7 @@ export async function GET(request: Request) {
 
   const { data, error } = await admin
     .from('appointments')
-    .select('*, patient:profiles(id, full_name, email, phone), doctor:doctors(id, name, specialization, is_available), clinic:clinics(id, name, address)')
+    .select('*, confirmed_at, patient:profiles(id, full_name, email, phone), doctor:doctors(id, name, specialization, is_available), clinic:clinics(id, name, address)')
     .eq('clinic_id', clinic.id)
     .order('scheduled_at', { ascending: false })
 

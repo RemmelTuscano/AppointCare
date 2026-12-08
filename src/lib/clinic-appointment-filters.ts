@@ -54,6 +54,26 @@ export function groupAppointmentsByServiceAndDoctor<T extends {
   return [...groups.values()]
 }
 
+export function sortDailyAppointmentsByConfirmation<T extends {
+  id: string
+  confirmed_at: string | null
+  scheduled_at: string
+}>(appointments: T[]): T[] {
+  return [...appointments].sort((first, second) => {
+    if (first.confirmed_at && !second.confirmed_at) return -1
+    if (!first.confirmed_at && second.confirmed_at) return 1
+    if (first.confirmed_at && second.confirmed_at) {
+      const difference = new Date(second.confirmed_at).getTime() - new Date(first.confirmed_at).getTime()
+      if (difference) return difference
+      const firstFraction = Number(`0.${first.confirmed_at.match(/\.(\d+)/)?.[1] ?? '0'}`)
+      const secondFraction = Number(`0.${second.confirmed_at.match(/\.(\d+)/)?.[1] ?? '0'}`)
+      if (firstFraction !== secondFraction) return secondFraction - firstFraction
+    }
+    return new Date(first.scheduled_at).getTime() - new Date(second.scheduled_at).getTime()
+      || first.id.localeCompare(second.id)
+  })
+}
+
 export function filterClinicAppointments<T extends FilterableAppointment>(
   appointments: T[],
   status: ClinicAppointmentStatusFilter,

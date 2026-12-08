@@ -61,6 +61,17 @@ where id = 'REPLACE-WITH-VERIFIED-USER-UUID'::uuid;
 
 Do not grant administrator access automatically based on `profiles.role` or user metadata.
 
+## Daily accommodation priority
+
+Before deploying, apply `scripts/migrations/20261202050000_appointment_confirmation_time.sql`
+in the Supabase SQL Editor for each environment and verify the `confirmed_at` column and
+`record_appointment_confirmation_time` trigger exist on `public.appointments`.
+Daily Accommodation shows today's confirmed appointments by session, service, and doctor;
+the most recently confirmed appointments and their groups appear first. Existing confirmations
+have no recorded approval time and appear after timed approvals, ordered by schedule and ID.
+Confirmation times are recorded when an appointment becomes confirmed, including clinic-created
+follow-ups, and do not change when an already-confirmed appointment is edited or rescheduled.
+
 ## Clinic registration
 
 ### Permit OCR for administrators
