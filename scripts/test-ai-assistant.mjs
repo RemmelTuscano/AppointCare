@@ -8,6 +8,7 @@ import React from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ReactMarkdown from 'react-markdown'
+import { GoogleGenerativeAI as RealGoogleGenerativeAI } from '@google/generative-ai'
 import ts from 'typescript'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
@@ -25,16 +26,21 @@ function loadLibrary(file) {
 const services = loadLibrary('services.ts')
 const clinicTypes = loadLibrary('clinic-types.ts')
 
-function fixture(directory, directoryError = null, chunks = ['Assistant response'], missingClinicType = false, registeredClinics = directory) {
+function fixture(directory, directoryError = null, chunks = ['Assistant response'], missingClinicType = false, registeredClinics = directory, generationError = null) {
   const captured = {}
+  class GoogleGenerativeAIFetchError extends Error {
+    constructor(status) { super('Provider request failed'); this.status = status }
+  }
   class GoogleGenerativeAI {
     getGenerativeModel(options) {
       captured.system = options.systemInstruction
       return {
         startChat(options) {
+          new RealGoogleGenerativeAI('test-key').getGenerativeModel({ model: 'test-model' }).startChat(options)
           captured.history = options.history
           return {
             async sendMessageStream(message) {
+              if (generationError) throw new GoogleGenerativeAIFetchError(generationError)
               captured.message = message
               return { stream: (async function* () { for (const chunk of chunks) yield { text: () => chunk } })() }
             },
@@ -83,7 +89,7 @@ function fixture(directory, directoryError = null, chunks = ['Assistant response
     process: { env: { GEMINI_API_KEY: 'test-key', NEXT_PUBLIC_SUPABASE_URL: 'https://example.test', SUPABASE_SERVICE_ROLE_KEY: 'test-key' } },
     console: { error() {} },
     require(name) {
-      if (name === '@google/generative-ai') return { GoogleGenerativeAI }
+      if (name === '@google/generative-ai') return { GoogleGenerativeAI, GoogleGenerativeAIFetchError }
       if (name === '@supabase/supabase-js') return { createClient: () => ({ from: () => createQuery() }) }
       if (name === 'next/server') return { NextResponse: { json: (body, options) => Response.json(body, options) } }
       if (name === '@/lib/services') return services
@@ -297,6 +303,118 @@ test('preserves conversation history when sending the latest message with direct
     { role: 'model', parts: [{ text: 'There are two sessions.' }] },
   ])
   assert.equal(JSON.parse(captured.message).userMessage, 'What about the afternoon?')
+})
+
+test('continues past a dozen questions with valid, bounded conversation history', async () => {
+    const { POST, captured } = fixture([])
+    const history = [{ role: 'assistant', content: 'Hello!' }]
+    for (let index = 0; index < 16; index++) {
+      const message = `Question ${index + 1} about booking`
+      const response = await POST({ json: async () => ({ message, history: [...history] }) })
+      assert.equal(response.status, 200)
+      const answer = await response.text()
+      assert.equal(answer, 'Assistant response')
+      assert.ok(captured.history.length <= 10)
+      if (captured.history.length) {
+        assert.equal(captured.history[0].role, 'user')
+        assert.equal(captured.history.at(-1).role, 'model')
+      }
+      history.push({ role: 'user', content: message }, { role: 'assistant', content: answer })
+    }
+})
+
+test('drops incomplete turns after trimming so Gemini history starts with a user and ends with a model', async () => {
+    const { POST, captured } = fixture([])
+    const history = Array.from({ length: 5 }, (_, index) => [
+      { role: 'user', content: `Question ${index}` }, { role: 'assistant', content: `Answer ${index}` },
+    ]).flat()
+    history.push({ role: 'user', content: 'Unanswered question' })
+    const response = await POST({ json: async () => ({ message: 'A new question', history }) })
+    assert.equal(response.status, 200)
+    assert.equal(captured.history.length, 8)
+    assert.equal(captured.history[0].role, 'user')
+    assert.equal(captured.history.at(-1).role, 'model')
+    assert.ok(!JSON.stringify(captured.history).includes('Unanswered question'))
+})
+
+test('instructs the model to decline unrelated questions and reports provider limits separately', async () => {
+    const decline = "I can't answer that because it's outside my scope. I can help with AppointCare clinics and appointments."
+    const { POST, captured } = fixture([], null, [decline])
+    const response = await POST({ json: async () => ({ message: 'Who won the football match?', history: [] }) })
+    assert.equal(await response.text(), decline)
+    assert.match(captured.system, /outside my scope/)
+    assert.match(captured.system, /Do not describe an out-of-scope question as a processing failure/)
+    const limited = fixture([], null, [], false, [], 429)
+    const errorResponse = await limited.POST({ json: async () => ({ message: 'How do I book?', history: [] }) })
+    assert.equal(errorResponse.status, 429)
+    assert.match((await errorResponse.json()).error, /request limit.*try again later/i)
+})
+
+test('failed questions are visible but excluded from the next conversation history', async () => {
+  const states = []
+  let index = 0
+  const calls = []
+  const Button = () => null
+  const Input = () => null
+  const component = () => null
+  const responses = [
+    new Response('First answer'),
+    Response.json({ error: 'The AI service has reached its request limit. Please wait and try again later.' }, { status: 429 }),
+    new Response('Later answer'),
+  ]
+  const source = fs.readFileSync(path.join(root, 'src', 'components', 'ui', 'ai-assistant.tsx'), 'utf8')
+  const output = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText
+  const loadedModule = { exports: {} }
+  const mocks = {
+    react: {
+      useState(initial) {
+        const slot = index++
+        if (!(slot in states)) states[slot] = initial
+        return [states[slot], (value) => { states[slot] = typeof value === 'function' ? value(states[slot]) : value }]
+      },
+      useRef(initial) {
+        const slot = index++
+        if (!(slot in states)) states[slot] = { current: initial }
+        return states[slot]
+      },
+      useEffect() {},
+    },
+    'react/jsx-runtime': jsxRuntime,
+    'framer-motion': { motion: { button: component, div: component }, AnimatePresence: component },
+    'lucide-react': new Proxy({}, { get: () => component }),
+    '@/components/ui/button': { Button },
+    '@/components/ui/input': { Input },
+    'react-markdown': { default: ReactMarkdown },
+  }
+  vm.runInNewContext(output, {
+    module: loadedModule, exports: loadedModule.exports, TextDecoder,
+    fetch: async (_url, options) => { calls.push(JSON.parse(options.body)); return responses.shift() },
+    require(name) {
+      if (!(name in mocks)) throw new Error(`Unexpected import: ${name}`)
+      return mocks[name]
+    },
+  })
+  const render = () => { index = 0; return loadedModule.exports.AIAssistant() }
+  function find(node, predicate) {
+    if (Array.isArray(node)) return node.map((item) => find(item, predicate)).find(Boolean)
+    if (!node || typeof node !== 'object') return null
+    return predicate(node) ? node : find(node.props?.children, predicate)
+  }
+  find(render(), (node) => node.props?.['aria-label'] === 'Open AppointCare AI assistant').props.onClick()
+  const send = async (message) => {
+    find(render(), (node) => node.type === Input).props.onChange({ target: { value: message } })
+    find(render(), (node) => node.type === Button).props.onClick()
+    await new Promise(setImmediate)
+  }
+  await send('First question')
+  await send('Failed question')
+  await send('Next question')
+  assert.equal(calls.length, 3)
+  assert.deepEqual(calls[2].history.map((item) => item.content), [
+    "Hello! I'm your AppointCare assistant. How can I help you today?", 'First question', 'First answer',
+  ])
 })
 
 test('repairs streamed partial clinic links using a unique matching clinic', async () => {

@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from '@google/generative-ai'
+import { GoogleGenerativeAI, GoogleGenerativeAIFetchError } from '@google/generative-ai'
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { clinicCategory, type ClinicCategory } from '@/lib/clinic-types'
@@ -147,6 +147,13 @@ function normalizeHistory(history: unknown) {
   }, [])
 }
 
+function recentHistory(messages: ReturnType<typeof normalizeHistory>) {
+  const recent = messages.slice(-10)
+  if (recent[0]?.role === 'model') recent.shift()
+  if (recent[recent.length - 1]?.role === 'user') recent.pop()
+  return recent
+}
+
 function repairClinicLinks(text: string, clinics: ClinicContext[]) {
   return text.replace(
     /\[([^\]\n]+)\]\(\/patient\/clinics\?clinic=([^)\n]*)(\)|(?=\n|$))/gi,
@@ -213,7 +220,9 @@ export async function POST(req: Request) {
 
   Scope:
   - Explain clinic discovery, patient registration, booking, cancellation requests, reminders,
-    account navigation and general clinic staff workflows. Redirect unrelated requests politely.
+    account navigation and general clinic staff workflows. For unrelated questions, politely say
+    "I can't answer that because it's outside my scope. I can help with AppointCare clinics and appointments."
+    Do not describe an out-of-scope question as a processing failure.
   - If the user asks for an unfiltered list of available, verified, or all clinics in the system,
     respond with exactly ${ALL_CLINICS_MARKER} and nothing else, even if directory data is unavailable.
     This includes requests such as "what clinics are available?" and follow-ups asking to show all
@@ -302,7 +311,7 @@ export async function POST(req: Request) {
     })
 
     const chat = model.startChat({
-      history: previousMessages.slice(-10).map((item) => ({
+      history: recentHistory(previousMessages).map((item) => ({
         role: item.role,
         parts: [{ text: item.content }],
       })),
@@ -372,9 +381,15 @@ export async function POST(req: Request) {
     })
   } catch (error) {
     console.error('AI Chat Error:', error)
+    if (error instanceof GoogleGenerativeAIFetchError && error.status === 429) {
+      return NextResponse.json(
+        { error: 'The AI service has reached its request limit. Please wait and try again later.' },
+        { status: 429 }
+      )
+    }
     return NextResponse.json(
-      { error: 'Failed to process message' },
-      { status: 500 }
+      { error: 'The AI service is temporarily unavailable. Please try again later.' },
+      { status: 503 }
     )
   }
 }

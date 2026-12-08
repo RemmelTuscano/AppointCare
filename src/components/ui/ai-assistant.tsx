@@ -37,6 +37,7 @@ export function MessageContent({ content }: { content: string }) {
 interface Message {
   role: 'user' | 'assistant'
   content: string
+  failed?: boolean
 }
 
 const initialMessage: Message = {
@@ -51,6 +52,7 @@ export function AIAssistant() {
   const [loading, setLoading] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const dragAreaRef = useRef<HTMLDivElement>(null)
+  const sendingRef = useRef(false)
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -62,8 +64,9 @@ export function AIAssistant() {
 
   const sendMessage = async () => {
     const userMessage = input.trim()
-    if (!userMessage || loading) return
+    if (!userMessage || sendingRef.current) return
 
+    sendingRef.current = true
     setInput('')
     const assistantMessageIndex = messages.length + 1
     setMessages(prev => [
@@ -73,16 +76,18 @@ export function AIAssistant() {
     ])
     setLoading(true)
 
+    let serviceError: string | null = null
     try {
       const response = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: userMessage, history: messages }),
+        body: JSON.stringify({ message: userMessage, history: messages.filter((message) => !message.failed) }),
       })
 
       if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || 'Failed to process message')
+        const data = await response.json().catch(() => null)
+        serviceError = typeof data?.error === 'string' ? data.error : 'The AI service is temporarily unavailable. Please try again later.'
+        throw new Error(serviceError || 'The AI service is temporarily unavailable.')
       }
 
       const reader = response.body?.getReader()
@@ -99,23 +104,25 @@ export function AIAssistant() {
         ))
       }
       reply += decoder.decode()
+      if (!reply.trim()) throw new Error('Empty response')
       setMessages(prev => prev.map((msg, index) =>
         index === assistantMessageIndex
-          ? { ...msg, content: reply || 'I apologize, but I\'m having trouble responding right now.' }
+          ? { ...msg, content: reply }
           : msg
       ))
-    } catch (error) {
+    } catch {
       setMessages(prev => prev.map((msg, index) =>
         index === assistantMessageIndex
           ? {
               ...msg,
-              content: error instanceof Error
-                ? error.message
-                : 'Sorry, there was an error processing your request.',
+              failed: true,
+              content: serviceError || 'The assistant could not complete its response. Please check your connection and try again.',
             }
+          : index === assistantMessageIndex - 1 ? { ...msg, failed: true }
           : msg
       ))
     } finally {
+      sendingRef.current = false
       setLoading(false)
     }
   }
@@ -159,6 +166,7 @@ export function AIAssistant() {
               </div>
               <button
                 type="button"
+                disabled={loading}
                 onClick={() => {
                   setMessages([initialMessage])
                   setInput('')
