@@ -184,6 +184,12 @@ password change with a test account in each environment. If the Supabase project
 requires the current password for password changes, that policy must be reconciled
 with this flow; rejected updates are shown to the user.
 
+Supabase Auth sends these emails through its own SMTP configuration; the app's
+`RESEND_API_KEY` and `RESEND_FROM_EMAIL` settings do not configure Auth SMTP.
+If delivery fails, inspect the Supabase Auth logs and SMTP provider logs, and check
+the SMTP credentials and verified sender. Keep credentials and PINs out of logs
+and support requests.
+
 This PIN requirement is enforced by AppointCare's change-password endpoint, not
 globally by Supabase for direct Auth API calls. Supabase's **Secure password change**
 setting requires reauthentication only for sessions older than 24 hours; it does

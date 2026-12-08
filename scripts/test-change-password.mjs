@@ -62,6 +62,16 @@ test('only signed-in users with confirmed email can request a PIN for their own 
   assert.equal((await request({ action: 'send' })).status, 429)
 })
 
+test('email provider outages are reported as service failures, not invalid requests', async () => {
+  const { state, request } = routeFixture()
+  for (const error of [{ status: 500, message: 'Error sending recovery email' }, { status: 0, retryable: true }]) {
+    state.sendError = error
+    const response = await request({ action: 'send' })
+    assert.equal(response.status, 503)
+    assert.match(response.body.error, /email service could not send/i)
+  }
+})
+
 test('password update requires a valid recovery PIN belonging to the signed-in user', async () => {
   const { state, request } = routeFixture()
   const update = { action: 'update', pin: '123456', password: 'new-password' }

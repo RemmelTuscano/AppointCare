@@ -25,7 +25,13 @@ export async function POST(request: Request) {
   if (body.action === 'send') {
     try {
       const { error } = await recovery.auth.resetPasswordForEmail(user.email)
-      if (error) return NextResponse.json({ error: error.message }, { status: error.status === 429 ? 429 : 400 })
+      if (error) {
+        if (isAuthRetryableFetchError(error) || (error.status != null && error.status >= 500)) {
+          console.error('Password verification email provider failed:', { code: error.code, status: error.status })
+          return NextResponse.json({ error: 'The email service could not send the verification PIN. Please try again later or contact support.' }, { status: 503 })
+        }
+        return NextResponse.json({ error: error.message }, { status: error.status === 429 ? 429 : 400 })
+      }
       return NextResponse.json({ success: true }, { headers: { 'Cache-Control': 'private, no-store' } })
     } catch (error) {
       console.error('Could not send password verification email:', error)
