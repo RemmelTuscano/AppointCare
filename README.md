@@ -96,6 +96,40 @@ Record the environment, concurrency, sample count, percentage, p95 and error rat
 Do not send real patient data to external load-testing services. Repeat after relevant
 deployment or database changes; failed requests count against the 95% target.
 
+### Local k6 load tests
+
+Install [Grafana k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) separately.
+Run `scripts/k6-appointcare.js` only against an authorized isolated environment with
+synthetic accounts and clinic data. Each scenario runs 10 virtual users for one
+minute. The AI scenario sends requests to Gemini and can consume quota and incur costs:
+
+```powershell
+$env:K6_SCENARIO = 'ai'
+k6 run scripts\k6-appointcare.js
+```
+
+For `recommendations` and `booking`, set `K6_AUTH_COOKIE` to a signed-in synthetic
+patient's session cookie, and set `K6_CLINIC_ID`, `K6_DOCTOR_ID`, `K6_SERVICE`, and
+`K6_SCHEDULED_AT` to a verified synthetic clinic, its available doctor, a compatible
+service and a future session start. `K6_BASE_URL` defaults to `http://localhost:3000`.
+Keep the cookie secret: never put it in source control, logs, or shared reports, and
+remove it from the shell environment after testing. The script checks authentication
+before starting. The booking scenario creates real database records: reserve an empty
+test session, verify its active appointment count before and after the test, and
+clean up the test records according to the test environment's procedures.
+
+Run the scenarios separately by setting `K6_SCENARIO` to `recommendations` or
+`booking`. Recommendations have a threshold requiring at least 95% of requests to
+succeed within two seconds. Booking expects exactly 10 successes in an initially
+empty session and accepts the application's session-full conflicts thereafter.
+The AI scenario requires every request to return a nonempty response; this strict
+test threshold is not a service-level objective. It waits 10 seconds after a
+rate-limited response to avoid continuously retrying against the provider. Report
+successful request latency, failures, rate limits and sample size separately; a
+passing k6 response check does not establish the correctness of AI answers. The
+recommendation run must still meet the sample-size and data-validation requirements
+above before its result can establish the deployed target.
+
 ## Supabase OAuth
 
 Google sign-in returns to the origin currently open in the browser. In Supabase Dashboard, go to **Authentication > URL Configuration** and allow each development callback you use:
