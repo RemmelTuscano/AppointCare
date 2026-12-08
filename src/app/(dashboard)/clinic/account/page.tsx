@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ChangePasswordDialog } from '@/components/ui/change-password-dialog'
+import { ClinicSupportingDocuments } from '@/components/ui/clinic-supporting-documents'
 import { BadgeCheck, Building2, ExternalLink, FileText, KeyRound, Pencil, Trash2, Upload } from 'lucide-react'
 
 type ClinicProfile = {
@@ -335,6 +336,7 @@ const { data, error } = await supabase
                  <p className="mt-2 text-sm text-emerald-700">{permitMessage}</p>
                )}
              </div>
+             {clinic && <ClinicSupportingDocuments />}
            </CardContent>
         </Card>
 

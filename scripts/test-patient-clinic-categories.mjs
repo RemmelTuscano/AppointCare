@@ -55,6 +55,7 @@ function fixture(search = '', payload = { clinics: rows }) {
   let index = 0
   let effectStarted = false
   const component = () => null
+  const Pager = () => null
   const mocks = {
     react: {
       useState(initial) {
@@ -71,6 +72,9 @@ function fixture(search = '', payload = { clinics: rows }) {
     '@/lib/doctor-calendar': {},
     '@/lib/appointment-session': { APPOINTMENT_SESSIONS: [] },
     '@/lib/clinic-types': clinicTypes,
+    '@/components/ui/clinic-ratings': { ClinicRatings: component },
+    '@/components/ui/dashboard/appointment-pagination': { AppointmentPagination: Pager },
+    '@/lib/appointment-pagination': load('src/lib/appointment-pagination.ts'),
     'lucide-react': new Proxy({}, { get: () => component }),
   }
   for (const name of ['card', 'button', 'calendar', 'dialog']) {
@@ -80,8 +84,28 @@ function fixture(search = '', payload = { clinics: rows }) {
     window: { location: { search } },
     fetch: async () => ({ ok: true, json: async () => payload }),
   }).default
-  return { render: () => { index = 0; return page() } }
+  return { render: () => { index = 0; return page() }, Pager }
 }
+
+test('clinic categories paginate and reset when another category is selected', async () => {
+  const clinics = Array.from({ length: 12 }, (_, index) => ({
+    id: `dental-${index}`, name: `Dental ${index}`, clinic_type: 'Dental', is_verified: true, address: 'Address', doctors: [],
+  }))
+  const { render, Pager } = fixture('', { clinics })
+  render()
+  await new Promise(resolve => setImmediate(resolve))
+  let page = render()
+  find(page, node => node.type === 'button' && text(node).includes('Dental')).props.onClick()
+  page = render()
+  assert.equal(find(page, node => node.type === Pager).props.items.length, 10)
+  find(page, node => node.type === Pager).props.onPageChange(2)
+  page = render()
+  assert.equal(find(page, node => node.type === Pager).props.items.length, 2)
+  find(page, node => text(node).includes('Back to clinic types') && typeof node.props.onClick === 'function').props.onClick()
+  page = render()
+  find(page, node => node.type === 'button' && text(node).includes('Dental')).props.onClick()
+  assert.equal(find(render(), node => node.type === Pager).props.page, 1)
+})
 
 test('category navigation shows all matching clinics and preserves unclassified clinics', async () => {
   const { render } = fixture()

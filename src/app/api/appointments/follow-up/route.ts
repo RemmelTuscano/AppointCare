@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Please select a future appointment session.' }, { status: 400 })
   }
 
-  const admin = createAdminClient()
+  const admin = createAdminClient(user.id)
   if (!admin) return NextResponse.json({ error: 'Database service is not configured.' }, { status: 500 })
   const { data: clinic, error: clinicError } = await admin.from('clinics').select('id').eq('user_id', user.id).maybeSingle()
   if (clinicError) {

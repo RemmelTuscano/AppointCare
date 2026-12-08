@@ -95,7 +95,7 @@ export default async function AdminDashboardPage() {
           <div className="mt-8 space-y-4 text-sm">
             <div className="flex items-center justify-between border-b border-white/10 pb-3"><span className="text-emerald-100/70">Notifications</span><span className="font-semibold text-[#b8e2b9]">Operational</span></div>
             <div className="flex items-center justify-between border-b border-white/10 pb-3"><span className="text-emerald-100/70">SMS delivery</span><span className="font-semibold text-[#b8e2b9]">Operational</span></div>
-            <div className="flex items-center justify-between"><span className="text-emerald-100/70">Last backup</span><span className="font-semibold">Today, 02:00 AM</span></div>
+            <div className="flex items-center justify-between"><span className="text-emerald-100/70">Database backups</span><span className="font-semibold">Verify in Supabase</span></div>
           </div>
           <Link href="/admin/backup" className="mt-8 inline-flex items-center gap-2 text-sm font-semibold text-[#d8f2d4] hover:text-white">Open backup center <DatabaseBackup className="h-4 w-4" /></Link>
         </section>

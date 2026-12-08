@@ -15,15 +15,15 @@ function load(relativePath, mocks = {}) {
   const output = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText
-  const module = { exports: {} }
+  const loadedModule = { exports: {} }
   vm.runInNewContext(output, {
-    module, exports: module.exports,
+    module: loadedModule, exports: loadedModule.exports,
     require(name) {
       if (name in mocks) return mocks[name]
       throw new Error(`Unexpected import: ${name}`)
     },
   })
-  return module.exports
+  return loadedModule.exports
 }
 
 function find(node, type) {
@@ -135,6 +135,7 @@ for (const scope of ['patient', 'clinic']) {
       '@/components/ui/card': { Card: component, CardContent: component, CardHeader: component, CardTitle: component },
       '@/components/ui/dashboard/dashboard-appointment-stats': { DashboardAppointmentStats: Stats },
       '@/components/ui/dashboard/popularity-charts': { PopularityCharts: component },
+      '@/components/ui/clinic-ratings': { ClinicRatings: component },
       '@/lib/appointment-session': sessions,
       '@/lib/doctor-name': load('src/lib/doctor-name.ts'),
       '@/lib/schedule-id': load('src/lib/schedule-id.ts'),

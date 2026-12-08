@@ -74,6 +74,19 @@ follow-ups, and do not change when an already-confirmed appointment is edited or
 
 ## Clinic registration
 
+### Specialization document review
+
+Before deploying, apply `scripts/migrations/20261202090000_clinic_supporting_documents.sql`
+after the audit migration and verify that the supporting-document bucket is private and its
+restrictive storage policy and clinic verification guard are active. Clinic owners can upload
+up to 10 supporting documents from their account; administrators review the general permit
+and select a supporting document relevant to the registered specialization on the clinic details
+page before approving. The server checks that both reviewed files still exist and that the
+permit has not changed. Existing verified clinics remain verified when documents are changed
+or removed; revoking verification remains an administrator decision. A failed or interrupted
+supporting upload/removal remains visible for the clinic to remove or retry; monitor server logs
+and storage for abandoned files. Supporting documents are retained until removed by the clinic.
+
 ### Permit OCR for administrators
 
 On the admin clinic review page, **Scan document text** reads the existing permit in the
@@ -145,6 +158,18 @@ type remain visible under **Unclassified**. Direct clinic links continue to open
 If the clinic-type column is missing, the directory warns patients and temporarily lists
 clinics as unclassified. Apply the migration to restore their categories.
 
+### Clinic ratings
+
+Before deploying, apply `scripts/migrations/20261202060000_clinic_ratings.sql` in the
+Supabase SQL Editor for each environment and verify the table, validation trigger, and
+service-role-only grants. A patient with a completed appointment may submit one editable
+1–5 star rating per clinic and an optional review of up to 1,000 characters. Signed-in users
+can read ratings and reviews without reviewer names; clinics can view their own ratings and
+administrators can view them on clinic details. Reviews are user-supplied and may still
+identify someone or contain sensitive information; the form asks patients not to include it.
+Ratings are deleted when the patient account or clinic is deleted; existing backups may
+retain them until backup retention expires. New administrator backup exports include ratings.
+
 ## Inactive sessions
 
 Dashboard sessions show a warning after 29 minutes without activity and sign out the current
@@ -168,13 +193,33 @@ uses short-lived signed links instead. Review the deployed database's other poli
 as well, since these scripts cannot remove unrelated policies created outside this repository.
 Never apply the demo repair script to production.
 
-To restrict the administrator activity log to administrator actions, run
-`scripts/migrations/20261119010000_admin_only_activity.sql` in the Supabase SQL Editor
-before deploying the updated app. Existing entries are retained, but only entries attributable
-to current administrators at migration time are displayed; historical roles cannot be
-reconstructed. New entries are classified using trusted Auth app metadata at the time of
-the action. Changes made through service-role database operations without an administrator
-actor are not recorded as administrator actions.
+### User and clinic audit log
+
+After `scripts/activity-log.sql`, the doctor calendar, identity verification, and clinic
+ratings migrations, apply `scripts/migrations/20261202070000_user_clinic_audit.sql` in
+the Supabase SQL Editor for each environment. Verify the triggers and service-role writes
+and cleanup function in the deployed schema. After applying the patient privacy migration,
+raw audit records are service-role-only; the administrator view omits legacy summaries and
+metadata that may contain personal information. Do not
+re-run the older administrator-only migration afterwards: it discards non-admin events.
+
+Administrators can view the last 90 days of recorded changes to profiles, clinics,
+appointments, doctors, doctor unavailable dates, identity verification, and clinic ratings.
+The database records an actor ID, role at the time, record ID, operation, and timestamp
+without copying changed field values. Service-role operations without a trusted actor are
+labeled system or unattributed; sign-ins, record reads, and external Auth operations are
+not covered. Existing records cannot reconstruct missing actors or historical roles, and
+older manually recorded metadata may contain personal information.
+Server-side service-role clients must set the audit actor only from `getUser()` after
+authentication, never from request data.
+
+On Vercel, configure `CRON_SECRET` (at least 32 characters) for the daily cleanup in
+`vercel.json`. Else configure `AUDIT_CLEANUP_SECRET` and a trusted scheduler to POST to
+`/api/admin/activity/cleanup` with `Authorization: Bearer <secret>` daily. Each run deletes
+up to 5,000 events older than 90 days and reports `backlog` when the limit is reached.
+Monitor failures and backlog, and retry until clear. Cleanup can run late during outages;
+the admin view hides expired records even before deletion. Protect audit data and backups
+as sensitive data.
 
 ## Doctor calendar of activities
 
@@ -249,14 +294,20 @@ creation time, and entries without a recorded service are counted separately.
 Clinic and patient appointment lists display 10 loaded records per page after filtering;
 their history pages retrieve 10 records per page from the database. Main-list pagination
 does not increase the number of records fetched or bypass database response limits.
+The patient clinic directory paginates each category after loading the directory;
+administrator clinic and user directories retrieve 10 records per page from the database.
 User appointments can be filtered by status; search and pagination apply within the selected
 status. The separate appointment history remains available.
 
-Patient email addresses and phone numbers are masked in clinic appointment responses and
-admin user views. Clinic appointment searches use the displayed masked email, not the full
-address. Automated notifications still use the original contact details on the server.
-This does not redact free-text fields, existing notifications, or administrative backups;
-database access policies must also be configured and verified separately.
+Apply `scripts/migrations/20261202100000_patient_privacy.sql` after the audit migration and
+verify the restrictive profile and appointment policies in each environment. Direct profile
+reads are limited to the owner; direct appointment reads and updates are limited to the
+patient or the owning clinic. Existing permissive policies are still needed to grant access.
+Clinic appointment responses include care notes and masked patient contacts, but not the
+patient's other profile details. Administrators see names, roles and masked contacts; identity
+review is an explicit exception allowing administrators to view submitted IDs. Automated
+notifications use original contact details only on the server. Care notes and other patient
+details must not be put into public clinic reviews or other free-text fields.
 
 ## AI assistant scope
 
@@ -339,22 +390,56 @@ Run `node --test scripts/test-notifications.mjs` for offline mocked provider tes
 
 To run reminders, set `REMINDER_CRON_SECRET` to a randomly generated secret of at least 32
 characters in the server environment. Configure a trusted scheduler to send a POST request to
-`/api/notifications/reminders` with `Authorization: Bearer <secret>`. The endpoint is disabled
+`/api/notifications/reminders` with `Authorization: Bearer <secret>` at least hourly. The endpoint is disabled
 when the secret is missing or too short. Protect the secret like a password and never put it in
 client-side code. The response contains only aggregate counts, not patient details.
 
-## Automated administrator backups
+For follow-up reminders, first apply
+`scripts/migrations/20261202080000_follow_up_reminders.sql` in the Supabase SQL Editor
+and verify its table and service-role-only claim function. The scheduler attempts each
+confirmed follow-up once per scheduled session within 24 hours of its start, including
+late-created follow-ups. A rescheduled session can receive a new reminder. The clinic
+appointment list shows whether providers accepted the request, notifications were skipped,
+or attention is needed; provider acceptance is not proof of delivery. A claimed reminder is
+not automatically retried, even after a worker crash or uncertain provider response, to
+avoid duplicate messages. Clinics should contact the patient when delivery is unconfirmed.
+An appointment can still change after the final eligibility check and before a provider
+accepts the request; cancellation or rescheduling cannot recall an already submitted message.
+The scheduler handles at most 100 follow-ups per run; monitor `followUps.backlog`, failures,
+and scheduler outages. Ordinary appointments retain their existing reminder behavior.
+
+## Database backups and administrator exports
+
+Use [Supabase managed database backups](https://supabase.com/docs/guides/platform/backups)
+for restorable PostgreSQL backups. A project operator must verify the project is on an
+eligible Pro, Team, or Enterprise plan, open **Database > Backups** in the Supabase
+dashboard, and confirm recent backups and the required retention. Daily backup retention
+depends on the plan; point-in-time recovery is an optional paid add-on. Monitor backup
+availability and regularly test recovery in an isolated project using Supabase's documented
+procedure. Restoring over the active project replaces its current database and causes downtime.
+Deleting a Supabase project also deletes its managed backups.
+
+Database backups contain storage metadata, **not uploaded storage objects**. Deleted permits,
+identity documents, and other files are not recovered by restoring the database; a separate
+secure file-backup strategy is required. Free projects do not receive these managed daily
+backups. The app cannot enable or verify the provider's backup plan.
+
+### Scheduled XLSX exports
 
 Apply `scripts/migrations/20261120131500_automated_admin_backups.sql` in the Supabase SQL
 Editor for each environment. On Vercel, set `CRON_SECRET` to a random secret of at least 32
 characters; Vercel sends it as the authorization header for the weekly GET job configured in
 `vercel.json` (Sunday at 04:00 UTC). The protected endpoint is `/api/admin/backup/automated`.
 For an external scheduler, set `BACKUP_CRON_SECRET` and send a POST request to
-`/api/admin/backup` with `Authorization: Bearer <secret>`. Backups are XLSX exports of
+`/api/admin/backup` with `Authorization: Bearer <secret>`. These are XLSX exports of selected
 application data, stored in the private `admin_backups` bucket; each weekly run removes files
 older than 30 days. Admins can browse and download the latest backups from the Backup Center.
 Protect the scheduler secret and backup files as sensitive patient data; do not expose the
-secret in client-side code.
+secret in client-side code. These exports do not replace restorable database backups. New
+exports redact patient contact details, care notes, notification messages, and other personal
+fields; older full exports are no longer available through the application and are removed
+by the existing retention job. Previously downloaded files and previously issued signed
+URLs remain outside this restriction. Protect or dispose of old copies appropriately.
 
 ## Learn More
 

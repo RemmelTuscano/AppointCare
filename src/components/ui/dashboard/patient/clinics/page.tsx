@@ -12,6 +12,9 @@ import { getServicesBySpecialization } from '@/lib/services'
 import { calendarDateKey, clinicDateKey } from '@/lib/doctor-calendar'
 import { APPOINTMENT_SESSIONS, sessionLabel, sessionStart, type AppointmentSession } from '@/lib/appointment-session'
 import { CLINIC_TYPES, UNCLASSIFIED_CLINIC_TYPE, clinicCategory, type ClinicCategory } from '@/lib/clinic-types'
+import { ClinicRatings } from '@/components/ui/clinic-ratings'
+import { getAppointmentPage } from '@/lib/appointment-pagination'
+import { AppointmentPagination } from '@/components/ui/dashboard/appointment-pagination'
 
 const categoryDetails: Record<ClinicCategory, { icon: LucideIcon; description: string }> = {
   'General Medicine': { icon: Stethoscope, description: 'Everyday care and consultations' },
@@ -54,6 +57,7 @@ export default function PatientClinics() {
   const [sessionCutoff, setSessionCutoff] = useState(0)
   const [clinics, setClinics] = useState<Clinic[]>([])
   const [selectedCategory, setSelectedCategory] = useState<ClinicCategory | null>(null)
+  const [clinicPage, setClinicPage] = useState(1)
   const [selectedClinic, setSelectedClinic] = useState<Clinic | null>(null)
   const [doctors, setDoctors] = useState<ClinicDoctor[]>([])
   const [selectedDate, setSelectedDate] = useState<Date>()
@@ -75,6 +79,7 @@ export default function PatientClinics() {
     categories.push(UNCLASSIFIED_CLINIC_TYPE)
   }
   const categoryClinics = clinics.filter((clinic) => clinicCategory(clinic.clinic_type) === selectedCategory)
+  const categoryPage = getAppointmentPage(categoryClinics, clinicPage)
 
   useEffect(() => {
     const fetchClinics = async () => {
@@ -270,7 +275,7 @@ export default function PatientClinics() {
                   <button
                     key={category}
                     type="button"
-                    onClick={() => setSelectedCategory(category)}
+                    onClick={() => { setSelectedCategory(category); setClinicPage(1) }}
                     className="flex items-start gap-3 rounded-md border border-border/80 bg-muted/45 p-4 text-left transition-colors hover:border-primary/25 hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-card text-primary">
@@ -299,7 +304,7 @@ export default function PatientClinics() {
           <p className="mt-1 text-sm text-muted-foreground">{categoryClinics.length} clinic{categoryClinics.length === 1 ? '' : 's'} in this category</p>
         </div>
         <div className="grid max-h-[min(70vh,48rem)] gap-4 overflow-y-auto overflow-x-hidden pb-4 pr-2 md:grid-cols-2">
-          {categoryClinics.map((clinic) => (
+          {categoryPage.items.map((clinic) => (
             <Card key={clinic.id} className="flex h-full flex-col">
               <CardHeader className="flex flex-row items-start gap-3 space-y-0 p-5 pb-0">
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-primary"><Building2 aria-hidden="true" className="size-5" /></span>
@@ -320,6 +325,7 @@ export default function PatientClinics() {
                   <UserCheck aria-hidden="true" className="size-4 shrink-0" />
                   {clinic.doctors?.filter((doctor) => doctor.is_available).length || 0} doctors available
                 </div>}
+                <ClinicRatings clinicId={clinic.id} clinicName={clinic.name} />
                 <Button className="mt-auto w-full" disabled={!clinic.is_verified || !clinic.doctors?.some((doctor) => doctor.is_available)} onClick={() => loadDoctors(clinic)}>
                   {!clinic.is_verified ? 'Pending verification' : clinic.doctors?.some((doctor) => doctor.is_available) ? 'View clinic' : 'No doctors available'}
                 </Button>
@@ -339,6 +345,7 @@ export default function PatientClinics() {
             </Card>
           )}
         </div>
+        <AppointmentPagination {...categoryPage} ariaLabel="Clinic pages" onPageChange={setClinicPage} />
       </section>
       }
 
@@ -360,6 +367,7 @@ export default function PatientClinics() {
             <div className="mt-2 sm:mt-3 flex items-center gap-2 text-xs sm:text-sm text-muted-foreground">
               <MapPin className="size-3 sm:size-4 flex-shrink-0" /> {selectedClinic.address}
             </div>
+            <div className="mt-4"><ClinicRatings clinicId={selectedClinic.id} clinicName={selectedClinic.name} /></div>
           </div>
 
           {!selectedClinic.is_verified ? (

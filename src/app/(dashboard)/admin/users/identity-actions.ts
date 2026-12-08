@@ -13,7 +13,7 @@ export async function reviewIdentity(userId: string, documentPath: string, decis
   if (!session) return { error: 'Authentication is not configured.' }
   const { data: { user }, error: authError } = await session.auth.getUser()
   if (authError || !user || user.app_metadata.role !== 'admin') return { error: 'Only administrators can review IDs.' }
-  const admin = createAdminClient()
+  const admin = createAdminClient(user.id)
   if (!admin) return { error: 'Identity verification is not configured.' }
 
   const [{ data: profile, error: profileError }, { data: account, error: accountError }] = await Promise.all([

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { createClient as createSupabaseClient } from '@supabase/supabase-js'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { getServicesBySpecialization } from '@/lib/services'
 import { clinicDateKey } from '@/lib/doctor-calendar'
@@ -21,11 +21,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Please select a service.' }, { status: 400 })
     }
 
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-    if (!url || !serviceRoleKey) return NextResponse.json({ error: 'Database service is not configured.' }, { status: 500 })
-
-    const admin = createSupabaseClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } })
+    const admin = createAdminClient(user.id)
+    if (!admin) return NextResponse.json({ error: 'Database service is not configured.' }, { status: 500 })
     const { data: clinic, error: clinicError } = await admin.from('clinics').select('id, is_verified').eq('id', clinicId).maybeSingle()
     if (clinicError) {
       console.error('Unable to check clinic verification:', clinicError.message)

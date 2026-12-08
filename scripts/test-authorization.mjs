@@ -177,14 +177,14 @@ test('clinic appointments require authentication and ownership before querying d
       return { select: (columns) => ({ eq: (column, value) => {
         assert.equal(column, 'clinic_id')
         queriedClinic = value
-        return { order: async () => ({
+        return { order: () => ({ overrideTypes: async () => ({
           data: [
             { id: 'appointment', patient: { full_name: 'Patient', email: 'patient@example.test', phone: '09123456789' } },
             { id: 'missing-patient', patient: null },
             { id: 'missing-contact', patient: { full_name: 'Patient', email: null, phone: null } },
           ],
           error: columns.includes('location') ? { message: 'column profiles.location does not exist' } : appointmentError,
-        }) }
+        }) }) }
       } }) }
     },
   }
@@ -284,21 +284,23 @@ test('backup workbooks paginate tables without dropping rows', async () => {
     'server-only': {},
     exceljs: { default: { Workbook } },
     '@/lib/supabase/admin': {},
+    '@/lib/privacy-masking': privacyMasking,
   })
   const admin = {
     from(table) {
       const query = {
         select: () => query,
         order: (column, options) => {
-          assert.equal(column, 'id')
+          assert.ok(table === 'clinic_ratings' ? ['clinic_id', 'patient_id'].includes(column) : column === 'id')
           assert.equal(options.ascending, true)
           return query
         },
         range: async (start, end) => {
           state.ranges.push({ table, start, end })
           if (table === 'profiles' && start === 0) {
-            return { data: Array.from({ length: 1000 }, (_, id) => ({ id: String(id) })), error: null }
+            return { data: Array.from({ length: 1000 }, (_, id) => ({ id: String(id), email: 'private@example.test', phone: '09123456789', address: 'secret address' })), error: null }
           }
+          if (table === 'appointments' && start === 0) return { data: [{ id: 'a', patient_id: 'p', notes: 'private care note', status: 'confirmed' }], error: null }
           return { data: [], error: null }
         },
       }
@@ -308,14 +310,22 @@ test('backup workbooks paginate tables without dropping rows', async () => {
 
   const backup = await createAdminBackupWorkbook(admin)
   assert.equal(backup.buffer[0], 1)
-  assert.equal(backup.tables.length, 5)
-  assert.equal(state.ranges.length, 6)
+  assert.equal(backup.tables.length, 8)
+  assert.equal(state.ranges.length, 9)
+  assert.ok(state.ranges.some(({ table }) => table === 'clinic_ratings'))
   assert.deepEqual(state.ranges.slice(0, 2), [
     { table: 'profiles', start: 0, end: 999 },
     { table: 'profiles', start: 1000, end: 1999 },
   ])
   assert.equal(state.worksheets[0].addedRows.length, 1000)
+  assert.equal(state.worksheets[0].addedRows[0].address, undefined)
+  assert.notEqual(state.worksheets[0].addedRows[0].email, 'private@example.test')
+  assert.notEqual(state.worksheets[0].addedRows[0].phone, '09123456789')
+  const appointmentSheet = state.worksheets.find((worksheet) => worksheet.name === 'Appointments')
+  assert.equal(appointmentSheet.addedRows[0].notes, undefined)
+  assert.equal(appointmentSheet.addedRows[0].patient_id, undefined)
   assert.ok(isAdminBackupFilename(createAdminBackupFilename(new Date('2026-01-02T03:04:05.006Z'))))
+  assert.equal(isAdminBackupFilename('appointcare-backup-2026-01-02T03-04-05-006Z.xlsx'), false)
 })
 
 test('automated backups require the cron secret, upload privately, and prune expired files', async () => {
@@ -366,7 +376,7 @@ test('automated backups require the cron secret, upload privately, and prune exp
         exportedAt: new Date().toISOString(),
         tables: ['profiles'],
       }),
-      isAdminBackupFilename: (filename) => filename.startsWith('appointcare-backup-'),
+      isRetainedBackupFilename: (filename) => filename.startsWith('appointcare-backup-'),
     },
   })
 
@@ -531,14 +541,15 @@ test('notification dispatch uses trusted appointment data and checks ownership a
 test('reminders require configured secret and never return patient details', async () => {
   const previous = process.env.REMINDER_CRON_SECRET
   let queries = 0
-  const admin = { from: () => { queries++; return { select: () => ({ in: () => ({ gte: () => ({
+  const admin = { from: () => { queries++; return { select: () => ({ in: () => ({ is: () => ({ gte: () => ({
     lte: async () => ({ data: [{ id: 'a', patient_id: 'p', scheduled_at: '2026-01-01', patient: { email: 'private@example.test' } }], error: null }),
-  }) }) }) } } }
+  }) }) }) }) } } }
   const { POST } = loadModule('src/app/api/notifications/reminders/route.ts', {
     'node:crypto': crypto,
     'next/server': { NextResponse: { json: (body, options = {}) => ({ body, status: options.status || 200 }) } },
     '@/lib/supabase/admin': { createAdminClient: () => admin },
     '@/lib/notifications': { dispatchAutomatedNotifications: async () => ({ email: { sent: true }, sms: { skipped: true } }) },
+    '@/lib/follow-up-reminders': { processFollowUpReminders: async () => ({ processed: 0, needsAttention: 0, backlog: false }) },
   })
 
   await test('rescheduling is limited to the owning clinic and its doctors', async () => {

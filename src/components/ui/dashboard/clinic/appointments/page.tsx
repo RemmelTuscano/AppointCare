@@ -41,6 +41,8 @@ type ClinicAppointment = {
   doctor_id: string | null
   status: 'pending' | 'confirmed' | 'cancelled' | 'completed'
   scheduled_at: string
+  follow_up_of: string | null
+  follow_up_reminders: { scheduled_at: string; status: 'processing' | 'accepted' | 'skipped' | 'needs_attention' | 'cancelled'; email_status: string | null; sms_status: string | null }[]
   service: string | null
   notes: string | null
   cancellation_request_status: 'pending' | 'approved' | 'declined' | null
@@ -354,7 +356,7 @@ export default function ClinicAppointments() {
       .eq('id', id)
       .eq('status', 'confirmed')
       .or('cancellation_request_status.is.null,cancellation_request_status.neq.pending')
-      .select('*, patient:profiles(full_name), doctor:doctors(name), clinic:clinics(name)')
+      .select('id')
       .single()
 
     if (apt && !error) {
@@ -532,6 +534,17 @@ export default function ClinicAppointments() {
                     </div>
 
                     <p className="text-sm text-foreground"><span className="font-semibold">Service: </span>{apt.service || 'Not recorded'}</p>
+                    {apt.follow_up_of && (() => {
+                      const reminder = apt.follow_up_reminders?.find((item) => new Date(item.scheduled_at).getTime() === new Date(apt.scheduled_at).getTime())
+                      const labels = {
+                        processing: 'Processing or delivery unconfirmed; check before contacting the patient.',
+                        accepted: 'Accepted by provider; delivery is not confirmed.',
+                        skipped: 'No enabled contact channel was available.',
+                        needs_attention: 'Delivery needs attention; contact the patient.',
+                        cancelled: 'Not sent because the appointment changed.',
+                      }
+                      return <p className="text-sm text-muted-foreground"><span className="font-semibold">Follow-up reminder: </span>{reminder ? labels[reminder.status] : 'Not attempted yet.'}</p>
+                    })()}
 
                     {apt.cancellation_request_status === 'pending' && (apt.status === 'pending' || apt.status === 'confirmed') && (
                       <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">

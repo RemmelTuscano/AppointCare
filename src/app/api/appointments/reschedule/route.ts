@@ -46,7 +46,7 @@ export async function POST(request: Request) {
     const scheduledDate = new Date(newScheduledAt)
     if (!isSessionStart(scheduledDate)) return NextResponse.json({ error: 'Please select a valid appointment session.' }, { status: 400 })
     if (scheduledDate.getTime() <= Date.now()) return NextResponse.json({ error: 'This session has already started. Please choose another session.' }, { status: 400 })
-    const supabase = createAdminClient()
+    const supabase = createAdminClient(actor.id)
     if (!supabase) return NextResponse.json({ error: 'Database service is not configured.' }, { status: 500 })
     const { data: ownedClinic, error: clinicError } = await supabase
       .from('clinics').select('id').eq('user_id', actor.id).maybeSingle()
@@ -157,13 +157,8 @@ export async function POST(request: Request) {
       action: 'appointment_rescheduled',
       entityType: 'appointment',
       entityId: updatedApt.id,
-      summary: `Appointment for ${patientData?.full_name || 'patient'} was rescheduled`,
-      metadata: {
-        clinic: clinicData?.name,
-        doctor: doctorData?.name,
-        scheduledAt: updatedApt.scheduled_at,
-        reason: reason || null,
-      },
+      summary: 'An appointment was rescheduled',
+      metadata: { scheduledAt: updatedApt.scheduled_at },
     })
 
     // Dispatch automated Email, SMS, and in-app notifications with Schedule ID

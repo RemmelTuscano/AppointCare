@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   if (profileError) return NextResponse.json({ error: 'Unable to check your account.' }, { status: 500 })
   if (profile?.role !== 'patient') return NextResponse.json({ error: 'Only user accounts can submit an ID.' }, { status: 403 })
 
-  const admin = createAdminClient()
+  const admin = createAdminClient(user.id)
   if (!admin) return NextResponse.json({ error: 'Identity verification is not configured.' }, { status: 500 })
   const { data: cleanupState, error: cleanupError } = await admin.from('identity_cleanup_state')
     .select('last_success_at').eq('id', true).maybeSingle()

@@ -5,6 +5,8 @@ import { requireAdminClient } from '@/lib/supabase/admin-access'
 import { isClinicPermitPath } from '@/lib/supabase/permit-path'
 import { maskEmail, maskPhone } from '@/lib/privacy-masking'
 import { DocumentOcr } from '@/components/ui/document-ocr'
+import { ClinicRatings } from '@/components/ui/clinic-ratings'
+import { ClinicVerificationButton } from '@/components/ui/clinic-verification-button'
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(value))
@@ -25,6 +27,14 @@ export default async function AdminClinicDetailsPage({ params }: { params: Promi
     console.error('Unable to access clinic permit:', signedPermitError?.message || 'Invalid clinic permit path.')
   }
   const permitSignedUrl = signedPermit?.signedUrl || null
+  const { data: supportingDocuments, error: documentsError } = await admin.from('clinic_supporting_documents')
+    .select('id, description, document_path').eq('clinic_id', clinic.id).eq('status', 'ready').order('created_at')
+  if (documentsError) throw new Error(`Unable to load supporting documents: ${documentsError.message}`)
+  const reviewedDocuments = await Promise.all((supportingDocuments || []).map(async (document) => {
+    const { data, error } = await admin.storage.from('clinic_supporting_documents').createSignedUrl(document.document_path, 15 * 60)
+    if (error || !data) throw new Error(`Unable to access supporting document: ${error?.message || 'Signed URL unavailable'}`)
+    return { id: document.id, description: document.description, url: data.signedUrl }
+  }))
 
   const [{ data: owner }, { data: doctors }, { count: appointmentCount }] = await Promise.all([
     admin.from('profiles').select('full_name, email, phone, address, created_at').eq('id', clinic.user_id).single(),
@@ -39,6 +49,8 @@ export default async function AdminClinicDetailsPage({ params }: { params: Promi
         <div><p className="text-sm font-semibold uppercase tracking-[0.16em] text-emerald-700">Clinic credibility review</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-emerald-950">{clinic.name}</h1><p className="mt-2 flex items-center gap-2 text-gray-600"><MapPin className="h-4 w-4" />{clinic.address}</p></div>
         <span className={`inline-flex w-fit items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold ${clinic.is_verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{clinic.is_verified ? <BadgeCheck className="h-4 w-4" /> : <Clock3 className="h-4 w-4" />}{clinic.is_verified ? 'Verified clinic' : 'Pending review'}</span>
       </div>
+
+      <ClinicRatings clinicId={clinic.id} clinicName={clinic.name} />
 
       <div className="grid gap-6 lg:grid-cols-[1.3fr_0.7fr]">
         <div className="space-y-6">
@@ -84,6 +96,15 @@ export default async function AdminClinicDetailsPage({ params }: { params: Promi
                 </p>
               )}
             </div>
+          </section>
+          <section className="border border-emerald-100 bg-white p-5 shadow-sm">
+            <h2 className="font-semibold text-emerald-950">Specialization supporting documents</h2>
+            <p className="mt-2 text-sm text-gray-600">Review the general permit and at least one supporting document against the registered care team&apos;s specialization before verifying.</p>
+            {reviewedDocuments.length ? <ul className="mt-4 space-y-2">{reviewedDocuments.map((document) => <li key={document.id}><a href={document.url} target="_blank" rel="noopener noreferrer" className="text-sm text-emerald-700 underline">{document.description}</a></li>)}</ul> : <p className="mt-4 text-sm text-gray-500">No supporting documents available.</p>}
+            {!clinic.is_verified && <div className="mt-4">
+              <ClinicVerificationButton clinicId={clinic.id} clinicName={clinic.name} verified={false} permitPath={permitSignedUrl ? clinic.permit_url : null} documents={reviewedDocuments} />
+              {(!permitSignedUrl || reviewedDocuments.length === 0) && <p className="mt-2 text-sm text-amber-800">A general permit and at least one supporting document are required.</p>}
+            </div>}
           </section>
           <section className="border border-emerald-100 bg-white p-5 shadow-sm"><h2 className="flex items-center gap-2 font-semibold text-emerald-950"><UsersRound className="h-5 w-5 text-emerald-700" />Registered care team <span className="text-sm font-normal text-gray-500">({doctors?.length || 0})</span></h2>{doctors?.length ? <div className="mt-4 divide-y divide-emerald-50">{doctors.map((doctor) => <div key={doctor.id} className="flex items-center justify-between gap-4 py-3"><div><p className="font-semibold text-emerald-950">{doctor.name}</p><p className="text-sm text-gray-500">{doctor.specialization || 'Specialization not provided'}</p></div><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${doctor.is_available ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600'}`}>{doctor.is_available ? 'Available' : 'Unavailable'}</span></div>)}</div> : <p className="mt-4 text-sm text-gray-500">No doctors have been registered yet.</p>}</section>
         </div>

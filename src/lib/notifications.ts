@@ -31,6 +31,7 @@ export interface NotificationPayload {
   notes?: string | null
   reason?: string | null
   cancellationRequestApproved?: boolean
+  isFollowUp?: boolean
   rescheduleUrl?: string
 }
 
@@ -155,7 +156,7 @@ export async function dispatchAutomatedNotifications(
       break
 
     case 'reminder':
-      emailSubject = `Appointment Reminder [${scheduleId}] - ${payload.clinicName || 'AppointCare'}`
+      emailSubject = `${payload.isFollowUp ? 'Follow-up Appointment' : 'Appointment'} Reminder [${scheduleId}] - ${payload.clinicName || 'AppointCare'}`
       emailHtml = getReminderEmailHtml({
         scheduleId,
         patientName: payload.patientName,

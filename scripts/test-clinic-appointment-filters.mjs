@@ -177,6 +177,7 @@ test('clinic dashboard places recent appointments immediately after today’s co
     '@/components/ui/card': { Card: wrapper('section'), CardHeader: wrapper('header'), CardContent: wrapper('div'), CardTitle: wrapper('h2') },
     '@/components/ui/dashboard/popularity-charts': { PopularityCharts: () => null },
     '@/components/ui/dashboard/dashboard-appointment-stats': { DashboardAppointmentStats: () => null },
+    '@/components/ui/clinic-ratings': { ClinicRatings: () => null },
     '@/lib/appointment-session': sessions,
     '@/lib/clinic-appointment-filters': filters,
     '@/lib/doctor-name': load('src/lib/doctor-name.ts'),

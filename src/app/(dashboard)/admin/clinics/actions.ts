@@ -13,7 +13,7 @@ function escapeHtml(value: string) {
   })[character]!)
 }
 
-export async function setClinicVerification(clinicId: string, verified: boolean): Promise<VerificationResult> {
+export async function setClinicVerification(clinicId: string, verified: boolean, evidence?: { permitPath: string; documentId: string }): Promise<VerificationResult> {
   if (typeof clinicId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clinicId) || typeof verified !== 'boolean') {
     return { status: 'error', message: 'Invalid clinic or verification status.' }
   }
@@ -25,17 +25,22 @@ export async function setClinicVerification(clinicId: string, verified: boolean)
     return { status: 'error', message: 'Only administrators can change clinic verification.' }
   }
 
-  const admin = createAdminClient()
+  const admin = createAdminClient(user.id)
   if (!admin) return { status: 'error', message: 'Database service is not configured.' }
-  const update = admin.from('clinics').update({ is_verified: verified }).eq('id', clinicId)
-  const { data: clinic, error } = await (verified
-    ? update.or('is_verified.eq.false,is_verified.is.null')
-    : update.eq('is_verified', true))
-    .select('id, name, user_id').maybeSingle()
+  if (verified && (!evidence || typeof evidence.permitPath !== 'string' || typeof evidence.documentId !== 'string'
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(evidence.documentId))) {
+    return { status: 'error', message: 'Review the general permit and a specialization supporting document before verification.' }
+  }
+  const { data: clinic, error } = verified && evidence
+    ? await admin.rpc('verify_clinic_with_documents', {
+      target_clinic: clinicId, expected_permit: evidence.permitPath, supporting_document: evidence.documentId,
+    }).maybeSingle().overrideTypes<{ id: string; name: string; user_id: string }>()
+    : await admin.from('clinics').update({ is_verified: false }).eq('id', clinicId).eq('is_verified', true)
+      .select('id, name, user_id').maybeSingle()
 
   if (error) {
     console.error('Clinic verification update failed:', error.message)
-    return { status: 'error', message: 'Unable to update clinic verification. Please try again.' }
+    return { status: 'error', message: 'Unable to update verification. Ensure the reviewed documents are still available, then refresh and try again.' }
   }
   if (!clinic) {
     return { status: 'error', message: 'The clinic was not found or its status has changed. Refresh and try again.' }
@@ -48,7 +53,7 @@ export async function setClinicVerification(clinicId: string, verified: boolean)
       entity_type: 'clinic',
       entity_id: clinic.id,
       summary: `${clinic.name || 'Clinic'} was ${verified ? 'verified' : 'marked for review'}`,
-      metadata: { verified },
+      metadata: { verified, ...(verified && evidence ? { supporting_document_id: evidence.documentId } : {}) },
     })
     if (logError) console.error('Clinic verification activity logging failed:', logError.message)
   } catch (error) {

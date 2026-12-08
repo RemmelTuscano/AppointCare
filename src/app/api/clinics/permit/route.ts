@@ -29,7 +29,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Only clinic accounts can upload permits.' }, { status: 403 })
   }
 
-  const admin = createAdminClient()
+  const admin = createAdminClient(user.id)
   if (!admin) {
     return NextResponse.json({ error: 'Storage service is not configured.' }, { status: 500 })
   }
@@ -124,7 +124,7 @@ export async function DELETE() {
     return NextResponse.json({ error: 'You must be signed in.' }, { status: 401 })
   }
 
-  const admin = createAdminClient()
+  const admin = createAdminClient(user.id)
   if (!admin) {
     return NextResponse.json({ error: 'Storage service is not configured.' }, { status: 500 })
   }

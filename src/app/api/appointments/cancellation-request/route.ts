@@ -22,7 +22,7 @@ async function getContext() {
   if (!sessionClient) return { error: NextResponse.json({ error: 'Authentication is not configured.' }, { status: 500 }) }
   const { data: { user }, error } = await sessionClient.auth.getUser()
   if (error || !user) return { error: NextResponse.json({ error: 'You must be signed in.' }, { status: 401 }) }
-  const admin = createAdminClient()
+  const admin = createAdminClient(user.id)
   if (!admin) return { error: NextResponse.json({ error: 'Database service is not configured.' }, { status: 500 }) }
   return { user, admin }
 }

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { dispatchAutomatedNotifications } from '@/lib/notifications'
+import { processFollowUpReminders } from '@/lib/follow-up-reminders'
 
 export async function POST(request: Request) {
   const secret = process.env.REMINDER_CRON_SECRET
@@ -39,6 +40,7 @@ export async function POST(request: Request) {
       doctor:doctors(id, name, specialization)
     `)
     .in('status', ['confirmed', 'pending'])
+    .is('follow_up_of', null)
     .gte('scheduled_at', now.toISOString())
     .lte('scheduled_at', in48Hours.toISOString())
 
@@ -73,10 +75,18 @@ export async function POST(request: Request) {
     if (result.sms.warning) warnings++
   }
 
+  let followUps
+  try {
+    followUps = await processFollowUpReminders(supabase)
+  } catch (caught) {
+    console.error('Follow-up reminder processing failed:', caught)
+    return NextResponse.json({ error: 'Could not process follow-up reminders.', count, failures, warnings }, { status: 500 })
+  }
   return NextResponse.json({
-    success: failures === 0 && warnings === 0,
+    success: failures === 0 && warnings === 0 && followUps.needsAttention === 0 && !followUps.backlog,
     count,
     failures,
     warnings,
-  }, { status: failures || warnings ? 207 : 200, headers: { 'Cache-Control': 'private, no-store' } })
+    followUps,
+  }, { status: failures || warnings || followUps.needsAttention || followUps.backlog ? 207 : 200, headers: { 'Cache-Control': 'private, no-store' } })
 }

@@ -10,6 +10,7 @@ import { formatDoctorName } from '@/lib/doctor-name'
 import { getClinicDailyConfirmedAppointments } from '@/lib/clinic-appointment-filters'
 import { formatAppointmentSession, sessionForDate, sessionLabel } from '@/lib/appointment-session'
 import { PopularityCharts } from '@/components/ui/dashboard/popularity-charts'
+import { ClinicRatings } from '@/components/ui/clinic-ratings'
 
 type ClinicAppointment = {
   id: string
@@ -26,6 +27,7 @@ export default function ClinicDashboard() {
   const [appointments, setAppointments] = useState<ClinicAppointment[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [clinic, setClinic] = useState<{ id: string; name: string } | null>(null)
   const supabase = createClient()
   const today = new Date()
   const dailyConfirmedAppointments = getClinicDailyConfirmedAppointments(appointments, today)
@@ -39,10 +41,11 @@ export default function ClinicDashboard() {
         if (sessionError || !session?.user) throw new Error('Your session has expired. Please sign in again.')
         const { data: clinic, error: clinicError } = await supabase
           .from('clinics')
-          .select('id')
+          .select('id, name')
           .eq('user_id', session.user.id)
           .maybeSingle()
         if (clinicError || !clinic) throw new Error('Could not load your clinic profile.')
+        setClinic(clinic)
         const res = await fetch(`/api/clinic/appointments?clinicId=${encodeURIComponent(clinic.id)}`)
         const payload = await res.json()
         if (!res.ok) throw new Error(payload.error || 'Could not load clinic appointments.')
@@ -72,6 +75,7 @@ export default function ClinicDashboard() {
       ) : <DashboardAppointmentStats appointments={appointments} scope="clinic" />}
 
       <PopularityCharts scope="clinic" />
+      {clinic && <ClinicRatings clinicId={clinic.id} clinicName={clinic.name} />}
 
       <Card className="overflow-hidden">
         <CardHeader className="px-4 sm:px-6 py-4 sm:py-5">

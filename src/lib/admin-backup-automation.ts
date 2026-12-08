@@ -9,7 +9,7 @@ import {
   ADMIN_BACKUP_RETENTION_DAYS,
   createAdminBackupFilename,
   createAdminBackupWorkbook,
-  isAdminBackupFilename,
+  isRetainedBackupFilename,
 } from '@/lib/admin-backup'
 
 export async function runAutomatedAdminBackup(request: Request) {
@@ -66,7 +66,7 @@ export async function runAutomatedAdminBackup(request: Request) {
 
   const cutoff = Date.now() - ADMIN_BACKUP_RETENTION_DAYS * 24 * 60 * 60 * 1000
   const expiredFiles = (files || [])
-    .filter((file) => file.id && file.created_at && Date.parse(file.created_at) < cutoff && isAdminBackupFilename(file.name))
+    .filter((file) => file.id && file.created_at && Date.parse(file.created_at) < cutoff && isRetainedBackupFilename(file.name))
     .map((file) => file.name)
 
   if (expiredFiles.length > 0) {

@@ -3,6 +3,10 @@ import { createClient } from '@/lib/supabase/server'
 import { maskEmail, maskPhone } from '@/lib/privacy-masking'
 import { NextResponse } from 'next/server'
 
+type AppointmentWithPatient = Record<string, unknown> & {
+  patient: { id: string; full_name: string | null; email: string | null; phone: string | null } | null
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const clinicId = searchParams.get('clinicId')
@@ -42,9 +46,10 @@ export async function GET(request: Request) {
 
   const { data, error } = await admin
     .from('appointments')
-    .select('*, confirmed_at, patient:profiles(id, full_name, email, phone), doctor:doctors(id, name, specialization, is_available), clinic:clinics(id, name, address)')
+    .select('id, patient_id, clinic_id, doctor_id, status, scheduled_at, created_at, confirmed_at, follow_up_of, service, notes, cancellation_request_status, cancellation_request_reason, follow_up_reminders(scheduled_at, status, email_status, sms_status), patient:profiles(id, full_name, email, phone), doctor:doctors(id, name, specialization, is_available), clinic:clinics(id, name, address)')
     .eq('clinic_id', clinic.id)
     .order('scheduled_at', { ascending: false })
+    .overrideTypes<AppointmentWithPatient[], { merge: false }>()
 
   if (error) {
     console.error('Failed to fetch clinic appointments:', error.message)

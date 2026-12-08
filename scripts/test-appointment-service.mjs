@@ -50,7 +50,7 @@ function fixture() {
           const query = {
             eq: () => query, in: () => query, gte: () => query,
             lt: async () => ({ count: 0, error: null }),
-            order: async () => ({ data: state.appointment ? [state.appointment] : [], error: null }),
+            order: () => ({ overrideTypes: async () => ({ data: state.appointment ? [state.appointment] : [], error: null }) }),
           }
           return query
         },
@@ -71,7 +71,7 @@ function fixture() {
   const sessions = load('src/lib/appointment-session.ts', { './doctor-calendar': calendar })
   const { POST } = load('src/app/api/appointments/book/route.ts', {
     ...common,
-    '@supabase/supabase-js': { createClient: () => admin },
+    '@/lib/supabase/admin': { createAdminClient: (actor) => { assert.equal(actor, state.user.id); return admin } },
     '@/lib/services': load('src/lib/services.ts'),
     '@/lib/doctor-calendar': calendar,
     '@/lib/appointment-session': sessions,

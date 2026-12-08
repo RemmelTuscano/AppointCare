@@ -81,6 +81,8 @@ test('appointment lists paginate after filtering and reset the page when search 
     doctor: index === 0 ? { name: 'Dr. Abrera', specialization: 'Family Medicine', is_available: true }
       : index === 1 ? { name: 'Cruz', specialization: null, is_available: true } : null,
     cancellation_request_status: index === 0 ? 'pending' : null,
+    follow_up_of: index === 0 ? 'original' : null,
+    follow_up_reminders: index === 0 ? [{ scheduled_at: '2099-12-01T00:00:00Z', status: 'needs_attention' }] : [],
   }))
   const Input = () => null
   const Pager = () => null
@@ -143,6 +145,7 @@ test('appointment lists paginate after filtering and reset the page when search 
     const page = load(source, mocks).default
     const render = () => { index = 0; return page() }
     let tree = render()
+    if (role === 'clinic') assert.match(text(tree), /Delivery needs attention; contact the patient/)
     assert.match(text(tree), /Dr\. Abrera \(Family Medicine\)/)
     assert.match(text(tree), /Dr\. Cruz/)
     assert.doesNotMatch(text(tree), /Dr\. Dr\./)

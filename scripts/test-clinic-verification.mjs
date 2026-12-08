@@ -8,6 +8,7 @@ import ts from 'typescript'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const clinicId = 'c71b69dd-e9da-4c1f-8ae4-c0d089424ace'
+const evidence = { permitPath: `${clinicId}/permit.pdf`, documentId: 'd71b69dd-e9da-4c1f-8ae4-c0d089424ace' }
 
 function fixture() {
   const state = {
@@ -23,6 +24,17 @@ function fixture() {
     adminCalls: 0,
   }
   const admin = {
+    rpc(name, args) {
+      assert.equal(name, 'verify_clinic_with_documents')
+      assert.equal(args.expected_permit, evidence.permitPath)
+      assert.equal(args.supporting_document, evidence.documentId)
+      return { maybeSingle: () => ({ overrideTypes: async () => {
+        if (state.updateError) return { data: null, error: state.updateError }
+        if (state.verified) return { data: null, error: { message: 'Already verified' } }
+        state.verified = true
+        return { data: { id: clinicId, name: '<Clinic & Co>', user_id: 'owner-id' }, error: null }
+      } }) }
+    },
     from(table) {
       if (table === 'activity_logs') return { insert: async (entry) => { state.logs.push(entry); return { error: null } } }
       assert.equal(table, 'clinics')
@@ -86,15 +98,17 @@ test('verification requires trusted admin authorization and valid input', async 
 test('verification notifies the account owner once and escapes the clinic name', async () => {
   const { state, set } = fixture()
   state.user = { id: 'admin', app_metadata: { role: 'admin' } }
-  const result = await set(clinicId, true)
+  assert.equal((await set(clinicId, true)).status, 'error')
+  const result = await set(clinicId, true, evidence)
   assert.equal(result.status, 'success')
   assert.match(result.message, /delivery is not confirmed/)
   assert.equal(state.verified, true)
   assert.equal(state.emails[0].to, 'owner@example.test')
   assert.match(state.emails[0].html, /&lt;Clinic &amp; Co&gt;/)
   assert.equal(state.logs[0].action, 'clinic_verified')
+  assert.equal(state.logs[0].metadata.supporting_document_id, evidence.documentId)
   assert.ok(state.paths.includes('/admin/clinics'))
-  assert.equal((await set(clinicId, true)).status, 'error')
+  assert.equal((await set(clinicId, true, evidence)).status, 'error')
   assert.equal(state.emails.length, 1)
   assert.equal((await set(clinicId, false)).status, 'success')
   assert.equal(state.verified, false)
@@ -105,11 +119,11 @@ test('failed update does not send email; notification failures preserve verified
   const { state, set } = fixture()
   state.user = { id: 'admin', app_metadata: { role: 'admin' } }
   state.updateError = { message: 'database failure' }
-  assert.equal((await set(clinicId, true)).status, 'error')
+  assert.equal((await set(clinicId, true, evidence)).status, 'error')
   assert.equal(state.emails.length, 0)
   state.updateError = null
   state.emailResult = { sent: false, error: 'Domain not verified' }
-  const result = await set(clinicId, true)
+  const result = await set(clinicId, true, evidence)
   assert.equal(result.status, 'warning')
   assert.match(result.message, /verified.*Domain not verified/)
   assert.equal(state.verified, true)
@@ -120,7 +134,7 @@ test('missing account email is reported after verification without sending email
   const { state, set } = fixture()
   state.user = { id: 'admin', app_metadata: { role: 'admin' } }
   state.ownerEmail = null
-  const result = await set(clinicId, true)
+  const result = await set(clinicId, true, evidence)
   assert.equal(result.status, 'warning')
   assert.match(result.message, /verified.*email could not be found/)
   assert.equal(state.verified, true)
