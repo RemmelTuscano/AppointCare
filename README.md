@@ -28,6 +28,74 @@ Add a Gemini API key to your environment before using the in-app assistant:
 GEMINI_API_KEY=your-gemini-api-key
 ```
 
+## Doctor alternatives
+
+The patient booking form and the clinic reschedule/follow-up dialog offer **Find
+alternatives** after a doctor, date and session are selected. This is a local,
+deterministic rules-based recommender, not Gemini or a generative AI model. Each
+request reads current database records; no patient details are sent to an AI service.
+Only the appointment's owning clinic may request alternatives for that appointment;
+booking recommendations require a signed-in patient and a verified clinic.
+
+The rules match the original doctor's nonempty specialization exactly after
+case/whitespace normalization, within the same clinic, and require the existing
+specialization-to-service mapping when a service is recorded. Unknown specialties
+use the application's existing default service list; a legacy appointment without
+a recorded service can only be matched by specialization. No clinical equivalence
+between different specialty names is inferred. Up to five doctors are returned,
+ordered by their earliest available session within 14 days, then by name and ID.
+The original doctor can appear at a different session. Sundays, past sessions,
+doctors marked unavailable, unavailable dates, and clinic sessions with 10 pending
+or confirmed appointments are excluded. The appointment being reassigned is not
+counted against its own capacity. Cancelled and completed appointments do not
+consume capacity.
+
+Selecting a suggestion refreshes its recommendation and doctor details, but does not
+reserve it. Booking, rescheduling and follow-up creation perform their existing
+availability and capacity checks; a conflict must be resolved by refreshing or
+choosing another session. Individual doctor consultation shifts, time off within a
+day, clinical suitability, and specialty equivalence are not modeled. A doctor
+marked available is not necessarily working a particular session. Specializations
+can also change after selection, so the clinic should confirm suitability before
+acting; the final clinic reschedule operation does not enforce the recommendation's
+specialty match. Do not treat suggestions as medical advice.
+
+### Testing and latency evaluation
+
+Run the scenario and regression tests:
+
+```powershell
+node --test scripts\test-doctor-recommendations.mjs scripts\test-patient-clinic-categories.mjs scripts\test-appointment-service.mjs scripts\test-appointment-pagination.mjs scripts\test-follow-up-reminders.mjs
+```
+
+They exercise specialization and availability changes, unavailable dates, full
+sessions, reassignment, authorization, incomplete query pages, and selection in
+both interfaces. Endpoint tests use mocked Supabase responses and do not verify a
+live PostgREST schema or deployment. To repeat the local algorithm-only benchmark:
+
+```powershell
+$env:RECOMMENDATION_BENCHMARK = '1'
+node --test scripts\test-doctor-recommendations.mjs
+Remove-Item Env:\RECOMMENDATION_BENCHMARK
+```
+
+One local run measured p95 **6.35 ms** over 200 sequential samples after 20 warmups,
+using 100 synthetic doctors and 280 synthetic appointments. This excludes database,
+authentication, network, server load and the extra check on selection; it does not
+establish deployed performance.
+
+The target is **at least 95% of recommendation requests succeeding within 2 seconds
+in a representative deployment**. It has not yet been measured there. Before release, use
+authorized synthetic patient and clinic accounts and representative clinic sizes,
+availability, full sessions and normal concurrent load. Measure end-to-end wall time
+for at least 200 requests to `/api/appointments/recommendations` after warmup;
+calculate the percentage of all requests that both succeed and finish within
+2 seconds, and the nearest-rank p95 for successful requests. Report failures and
+timeouts separately, and verify returned doctors and sessions against the test data.
+Record the environment, concurrency, sample count, percentage, p95 and error rate.
+Do not send real patient data to external load-testing services. Repeat after relevant
+deployment or database changes; failed requests count against the 95% target.
+
 ## Supabase OAuth
 
 Google sign-in returns to the origin currently open in the browser. In Supabase Dashboard, go to **Authentication > URL Configuration** and allow each development callback you use:

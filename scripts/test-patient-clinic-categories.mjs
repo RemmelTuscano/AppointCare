@@ -49,6 +49,10 @@ const rows = [
   { id: 'old', name: 'Older Clinic', clinic_type: null, is_verified: null, address: 'Address', doctors: [] },
 ]
 const clinicTypes = load('src/lib/clinic-types.ts')
+const calendar = load('src/lib/doctor-calendar.ts')
+const sessions = load('src/lib/appointment-session.ts', { './doctor-calendar': calendar })
+const services = load('src/lib/services.ts')
+const recommendations = load('src/lib/doctor-recommendations.ts', { '@/lib/doctor-calendar': calendar, '@/lib/services': services })
 
 function fixture(search = '', payload = { clinics: rows }) {
   const states = []
@@ -56,6 +60,8 @@ function fixture(search = '', payload = { clinics: rows }) {
   let effectStarted = false
   const component = () => null
   const Pager = () => null
+  const Calendar = () => null
+  const Recommendations = () => null
   const mocks = {
     react: {
       useState(initial) {
@@ -67,12 +73,14 @@ function fixture(search = '', payload = { clinics: rows }) {
     },
     'react/jsx-runtime': require('react/jsx-runtime'),
     'next/navigation': { useRouter: () => ({ push() {} }) },
-    '@/lib/supabase/client': { createClient: () => ({}) },
-    '@/lib/services': { getServicesBySpecialization: () => [] },
-    '@/lib/doctor-calendar': {},
-    '@/lib/appointment-session': { APPOINTMENT_SESSIONS: [] },
+    '@/lib/supabase/client': { createClient: () => ({ auth: { getUser: async () => ({ data: { user: { id: 'patient' } } }) } }) },
+    '@/lib/services': services,
+    '@/lib/doctor-calendar': calendar,
+    '@/lib/appointment-session': sessions,
     '@/lib/clinic-types': clinicTypes,
     '@/components/ui/clinic-ratings': { ClinicRatings: component },
+    '@/components/ui/doctor-recommendations': { DoctorRecommendations: Recommendations },
+    '@/lib/doctor-recommendations': recommendations,
     '@/components/ui/dashboard/appointment-pagination': { AppointmentPagination: Pager },
     '@/lib/appointment-pagination': load('src/lib/appointment-pagination.ts'),
     'lucide-react': new Proxy({}, { get: () => component }),
@@ -80,12 +88,44 @@ function fixture(search = '', payload = { clinics: rows }) {
   for (const name of ['card', 'button', 'calendar', 'dialog']) {
     mocks[`@/components/ui/${name}`] = new Proxy({}, { get: () => component })
   }
+  mocks['@/components/ui/calendar'] = { Calendar }
   const page = load('src/components/ui/dashboard/patient/clinics/page.tsx', mocks, {
     window: { location: { search } },
     fetch: async () => ({ ok: true, json: async () => payload }),
   }).default
-  return { render: () => { index = 0; return page() }, Pager }
+  return { render: () => { index = 0; return page() }, Pager, Calendar, Recommendations }
 }
+
+test('patient can request alternatives for a blocked date and apply only refreshed matching doctors', async () => {
+  const doctor = (id, specialization, dates = []) => ({ id, name: id, specialization, is_available: true, doctor_unavailable_dates: dates })
+  const payload = { clinics: [{ id: 'clinic', name: 'Clinic', clinic_type: 'Dental', is_verified: true, address: 'Address', doctors: [
+    doctor('original', 'Dentistry', [{ unavailable_date: '2099-12-01' }]), doctor('alternate', 'Dentistry'),
+  ] }] }
+  const { render, Calendar, Recommendations } = fixture('?clinic=clinic', payload)
+  render()
+  await new Promise(resolve => setImmediate(resolve))
+  find(render(), node => node.type === 'button' && text(node).includes('original')).props.onClick()
+  find(render(), node => text(node) === 'Continue to booking').props.onClick()
+  let page = render()
+  const date = new Date(2099, 11, 1)
+  assert.equal(find(page, node => node.type === Calendar).props.disabled(date), false)
+  find(page, node => node.type === Calendar).props.onSelect(date)
+  page = render()
+  find(page, node => text(node) === 'Morning session (8:00 AM–12:00 PM)').props.onClick()
+  page = render()
+  assert.match(text(page), /doctor is unavailable/)
+  assert.equal(find(page, node => text(node).includes('Review request') && node.props.disabled).props.disabled, true)
+  const control = find(page, node => node.type === Recommendations)
+  assert.equal(control.props.context.doctorId, 'original')
+  const suggestion = { doctorId: 'alternate', specialization: 'Dentistry', scheduledAt: '2099-12-01T00:00:00.000Z' }
+  payload.clinics[0].doctors[1].specialization = 'Cardiology'
+  await assert.rejects(control.props.onChoose(suggestion, new AbortController().signal), /changed/)
+  payload.clinics[0].doctors[1].specialization = 'Dentistry'
+  await control.props.onChoose(suggestion, new AbortController().signal)
+  page = render()
+  assert.match(text(page), /Booking with\s+alternate/)
+  assert.equal(find(page, node => text(node).includes('Review request') && typeof node.props.onClick === 'function').props.disabled, false)
+})
 
 test('clinic categories paginate and reset when another category is selected', async () => {
   const clinics = Array.from({ length: 12 }, (_, index) => ({

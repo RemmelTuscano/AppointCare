@@ -33,6 +33,9 @@ import { calendarDateKey, clinicDateKey } from '@/lib/doctor-calendar'
 import { APPOINTMENT_SESSIONS, formatAppointmentSession, sessionForDate, sessionStart, type AppointmentSession } from '@/lib/appointment-session'
 import { getAppointmentPage } from '@/lib/appointment-pagination'
 import { AppointmentPagination } from '@/components/ui/dashboard/appointment-pagination'
+import { DoctorRecommendations } from '@/components/ui/doctor-recommendations'
+import { normalizedSpecialization, type DoctorRecommendation } from '@/lib/doctor-recommendations'
+import { getServicesBySpecialization } from '@/lib/services'
 
 type ClinicAppointment = {
   id: string
@@ -277,6 +280,32 @@ export default function ClinicAppointments() {
     setRescheduleError(null)
   }
 
+  const applyRecommendation = async (recommendation: DoctorRecommendation, signal: AbortSignal) => {
+    if (!reschedulingApt) throw new Error('The appointment is no longer selected.')
+    const { data, error } = await supabase.from('doctors')
+      .select('id, name, specialization, is_available, doctor_unavailable_dates(unavailable_date)')
+      .eq('clinic_id', reschedulingApt.clinic_id)
+    if (signal.aborted) return
+    if (error || !data) throw new Error('Could not refresh doctor availability. Please try again.')
+    const refreshedDoctors: AvailableDoctor[] = data
+    const original = refreshedDoctors.find((doctor) => doctor.id === reschedulingApt.doctor_id)
+    const selected = refreshedDoctors.find((doctor) => doctor.id === recommendation.doctorId)
+    const specialty = normalizedSpecialization(recommendation.specialization)
+    const day = clinicDateKey(new Date(recommendation.scheduledAt))
+    if (!original || normalizedSpecialization(original.specialization) !== specialty || !selected?.is_available ||
+      normalizedSpecialization(selected.specialization) !== specialty ||
+      selected.doctor_unavailable_dates.some((date) => date.unavailable_date === day) ||
+      (reschedulingApt.service && !getServicesBySpecialization(selected.specialization).includes(reschedulingApt.service))) {
+      throw new Error('Doctor details or availability changed. Refresh alternatives and try again.')
+    }
+    const [year, month, date] = day.split('-').map(Number)
+    setClinicDoctors(refreshedDoctors)
+    setSelectedDoctorId(selected.id)
+    setRescheduleDate(new Date(year, month - 1, date))
+    setRescheduleCutoff(Date.now())
+    setSelectedTimeSlot(sessionForDate(new Date(recommendation.scheduledAt)))
+  }
+
   const handleRescheduleSubmit = async () => {
     if (!reschedulingApt || !rescheduleDate || !selectedTimeSlot) return
     const isFollowUp = reschedulingApt.status === 'completed'
@@ -381,6 +410,9 @@ export default function ClinicAppointments() {
 
   const filteredAppointments = filterClinicAppointments(appointments, statusFilter, searchQuery, dateFilter)
   const pageInfo = getAppointmentPage(filteredAppointments, page)
+  const rescheduleDoctor = clinicDoctors.find((doctor) => doctor.id === selectedDoctorId)
+  const rescheduleDoctorBlocked = !!selectedDoctorId && (!rescheduleDoctor?.is_available ||
+    (!!rescheduleDate && rescheduleDoctor.doctor_unavailable_dates.some((entry) => entry.unavailable_date === calendarDateKey(rescheduleDate))))
   if (page !== pageInfo.page) setPage(pageInfo.page)
 
   if (loading) return <div className="text-center py-8 sm:py-12 text-xs sm:text-sm text-muted-foreground">Loading appointment management...</div>
@@ -779,7 +811,7 @@ export default function ClinicAppointments() {
                       setRescheduleCutoff(Date.now())
                       setSelectedTimeSlot('')
                     }}
-                    disabled={(date) => calendarDateKey(date) < clinicDateKey(new Date()) || !!clinicDoctors.find((doctor) => doctor.id === selectedDoctorId)?.doctor_unavailable_dates.some((entry) => entry.unavailable_date === calendarDateKey(date))}
+                    disabled={(date) => calendarDateKey(date) < clinicDateKey(new Date())}
                   />
                 </div>
               </div>
@@ -807,6 +839,16 @@ export default function ClinicAppointments() {
                 </div>
               </div>
 
+              {rescheduleDoctorBlocked && <p role="status" className="text-sm text-amber-800">The selected doctor is unavailable. Choose another doctor or find an alternative below.</p>}
+              {reschedulingApt.doctor_id && rescheduleDate && selectedTimeSlot && (
+                <DoctorRecommendations
+                  key={`${reschedulingApt.id}-${calendarDateKey(rescheduleDate)}-${selectedTimeSlot}`}
+                  context={{ kind: 'appointment', appointmentId: reschedulingApt.id }}
+                  preferredAt={sessionStart(rescheduleDate, selectedTimeSlot).toISOString()}
+                  onChoose={applyRecommendation}
+                />
+              )}
+
               {/* Note / Reason to send */}
               <div className="space-y-2">
                 <Label className="text-sm font-semibold text-emerald-950">Note to Patient</Label>
@@ -829,7 +871,7 @@ export default function ClinicAppointments() {
                   Cancel
                 </Button>
                 <Button
-                  disabled={!rescheduleDate || !selectedTimeSlot || isSubmittingReschedule}
+                  disabled={!rescheduleDate || !selectedTimeSlot || isSubmittingReschedule || rescheduleDoctorBlocked}
                   onClick={handleRescheduleSubmit}
                   className="bg-emerald-700 hover:bg-emerald-800"
                 >

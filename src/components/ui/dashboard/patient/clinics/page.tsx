@@ -10,11 +10,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Activity, ArrowLeft, Baby, BadgeCheck, Building2, CalendarDays, CheckCircle2, ChevronRight, CircleAlert, ClipboardList, Clock3, FlaskConical, HeartPulse, MapPin, PersonStanding, ScanLine, Smile, Stethoscope, UserCheck, UserRound, type LucideIcon } from 'lucide-react'
 import { getServicesBySpecialization } from '@/lib/services'
 import { calendarDateKey, clinicDateKey } from '@/lib/doctor-calendar'
-import { APPOINTMENT_SESSIONS, sessionLabel, sessionStart, type AppointmentSession } from '@/lib/appointment-session'
+import { APPOINTMENT_SESSIONS, sessionForDate, sessionLabel, sessionStart, type AppointmentSession } from '@/lib/appointment-session'
 import { CLINIC_TYPES, UNCLASSIFIED_CLINIC_TYPE, clinicCategory, type ClinicCategory } from '@/lib/clinic-types'
 import { ClinicRatings } from '@/components/ui/clinic-ratings'
 import { getAppointmentPage } from '@/lib/appointment-pagination'
 import { AppointmentPagination } from '@/components/ui/dashboard/appointment-pagination'
+import { DoctorRecommendations } from '@/components/ui/doctor-recommendations'
+import { normalizedSpecialization, type DoctorRecommendation } from '@/lib/doctor-recommendations'
 
 const categoryDetails: Record<ClinicCategory, { icon: LucideIcon; description: string; surface: string; accent: string }> = {
   'General Medicine': { icon: Stethoscope, description: 'Everyday care and consultations', surface: 'border-emerald-200 bg-emerald-50', accent: 'bg-emerald-100 text-emerald-800' },
@@ -81,6 +83,8 @@ export default function PatientClinics() {
   const categoryClinics = clinics.filter((clinic) => clinicCategory(clinic.clinic_type) === selectedCategory)
   const categoryPage = getAppointmentPage(categoryClinics, clinicPage)
   const SelectedCategoryIcon = selectedCategory ? categoryDetails[selectedCategory].icon : null
+  const selectedDoctorBlocked = !!selectedDate && !!doctors.find((doctor) => doctor.id === selectedDoctor)
+    ?.doctor_unavailable_dates.some((entry) => entry.unavailable_date === calendarDateKey(selectedDate))
 
   useEffect(() => {
     const fetchClinics = async () => {
@@ -196,7 +200,7 @@ export default function PatientClinics() {
         title: 'Appointment request not sent',
         message: bookingPayload.error || 'We could not request this appointment. Please try again.',
       })
-      if (bookingResponse.status === 409 && ['CLINIC_UNAVAILABLE', 'DOCTOR_UNAVAILABLE'].includes(bookingPayload.code || '')) {
+      if (bookingResponse.status === 409 && bookingPayload.code === 'CLINIC_UNAVAILABLE') {
         setSelectedClinic(null)
         setDoctors([])
         setSelectedDoctor('')
@@ -235,6 +239,33 @@ export default function PatientClinics() {
       scheduledAt: apt.scheduled_at,
     })
     setIsBooking(false)
+  }
+
+  const applyRecommendation = async (recommendation: DoctorRecommendation, signal: AbortSignal) => {
+    if (!selectedClinic) throw new Error('The clinic is no longer selected.')
+    const response = await fetch('/api/clinics', { cache: 'no-store', signal })
+    const payload = await response.json()
+    if (!response.ok || !Array.isArray(payload.clinics)) throw new Error(payload.error || 'Could not refresh the clinic directory.')
+    const currentClinic = payload.clinics.find((clinic: Clinic) => clinic.id === selectedClinic.id) as Clinic | undefined
+    const original = currentClinic?.doctors?.find((doctor) => doctor.id === selectedDoctor)
+    const doctor = currentClinic?.doctors?.find((item) => item.id === recommendation.doctorId)
+    const specialty = normalizedSpecialization(recommendation.specialization)
+    const day = clinicDateKey(new Date(recommendation.scheduledAt))
+    if (signal.aborted) return
+    if (!currentClinic?.is_verified || !original || normalizedSpecialization(original.specialization) !== specialty ||
+      !doctor?.is_available || normalizedSpecialization(doctor.specialization) !== specialty ||
+      doctor.doctor_unavailable_dates.some((date) => date.unavailable_date === day) ||
+      !getServicesBySpecialization(doctor.specialization).includes(selectedService)) {
+      throw new Error('Doctor details or availability changed. Refresh alternatives and try again.')
+    }
+    const [year, month, date] = day.split('-').map(Number)
+    setSelectedClinic(currentClinic)
+    setDoctors(currentClinic.doctors?.filter((item) => item.is_available) || [])
+    setSelectedDoctor(doctor.id)
+    setAvailableServices(getServicesBySpecialization(doctor.specialization))
+    setSelectedDate(new Date(year, month - 1, date))
+    setSelectedTime(sessionForDate(new Date(recommendation.scheduledAt)))
+    setSessionCutoff(Date.now())
   }
 
   return (
@@ -422,7 +453,7 @@ export default function PatientClinics() {
                 <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:gap-8">
                   <section className="min-w-0" aria-labelledby="booking-date-heading">
                     <h3 id="booking-date-heading" className="flex items-center gap-2 font-semibold text-emerald-950"><CalendarDays className="size-4 text-emerald-700" /> Select a date</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">Appointments are available Monday to Saturday, excluding the doctor’s unavailable dates. Times are Philippine time.</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Appointments are available Monday to Saturday. Select a date to check options; times are Philippine time.</p>
                     <Calendar
                       mode="single"
                       selected={selectedDate}
@@ -431,7 +462,7 @@ export default function PatientClinics() {
                         setSelectedTime('')
                         setSessionCutoff(Date.now())
                       }}
-                      disabled={(date) => calendarDateKey(date) < clinicDateKey(new Date()) || date.getDay() === 0 || !!doctors.find((doctor) => doctor.id === selectedDoctor)?.doctor_unavailable_dates.some((entry) => entry.unavailable_date === calendarDateKey(date))}
+                      disabled={(date) => calendarDateKey(date) < clinicDateKey(new Date()) || date.getDay() === 0}
                       className="mt-4 rounded-md border border-emerald-100 bg-white"
                     />
                   </section>
@@ -454,6 +485,7 @@ export default function PatientClinics() {
                       ))}
                     </div>
                     <p className="mt-2 text-xs text-muted-foreground">Each session accepts up to 10 appointments per clinic and closes when it starts.</p>
+                    {selectedDoctorBlocked && <p role="status" className="mt-2 text-sm text-amber-800">This doctor is unavailable on the selected date. Choose another date or find an alternative below.</p>}
                   </section>
                 </div>
                 <div>
@@ -479,6 +511,14 @@ export default function PatientClinics() {
                     </div>
                   )}
                 </div>
+                {selectedDoctor && selectedDate && selectedTime && selectedService && (
+                  <DoctorRecommendations
+                    key={`${selectedClinic.id}-${selectedDoctor}-${calendarDateKey(selectedDate)}-${selectedTime}-${selectedService}`}
+                    context={{ kind: 'booking', clinicId: selectedClinic.id, doctorId: selectedDoctor, service: selectedService }}
+                    preferredAt={sessionStart(selectedDate, selectedTime).toISOString()}
+                    onChoose={applyRecommendation}
+                  />
+                )}
                 <div>
                   <label htmlFor="appointment-notes" className="mb-3 block font-medium text-emerald-950">Notes (optional)</label>
                   <textarea
@@ -492,7 +532,7 @@ export default function PatientClinics() {
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Button variant="outline" className="sm:flex-1" onClick={() => setBookingStarted(false)}>Back to doctor selection</Button>
-                  <Button className="sm:flex-1" disabled={!selectedDate || !selectedTime || !selectedService} onClick={() => setIsBookingConfirmationOpen(true)}>
+                  <Button className="sm:flex-1" disabled={!selectedDate || !selectedTime || !selectedService || selectedDoctorBlocked} onClick={() => setIsBookingConfirmationOpen(true)}>
                     <CheckCircle2 className="mr-2 size-4" /> Review request
                   </Button>
                 </div>
