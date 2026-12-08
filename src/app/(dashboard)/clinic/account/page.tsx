@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ChangePasswordDialog } from '@/components/ui/change-password-dialog'
 import { ClinicSupportingDocuments } from '@/components/ui/clinic-supporting-documents'
+import { CLINIC_TYPES, clinicCategory } from '@/lib/clinic-types'
 import { BadgeCheck, Building2, ExternalLink, FileText, KeyRound, Pencil, Trash2, Upload } from 'lucide-react'
 
 type ClinicProfile = {
@@ -21,9 +22,18 @@ type ClinicProfile = {
   is_verified: boolean
   daily_capacity: number
   permit_url: string | null
+  clinic_type: string | null
 }
 
-const emptyForm = { name: '', address: '', phone: '', email: '', description: '', dailyCapacity: '10' }
+const emptyForm = { name: '', address: '', phone: '', email: '', description: '', dailyCapacity: '10', clinicType: '' }
+
+function clinicForm(clinic: ClinicProfile) {
+  return {
+    name: clinic.name, address: clinic.address, phone: clinic.phone || '', email: clinic.email || '',
+    description: clinic.description || '', dailyCapacity: String(clinic.daily_capacity),
+    clinicType: CLINIC_TYPES.find((type) => type === clinic.clinic_type) || '',
+  }
+}
 
 export default function ClinicAccountPage() {
   const [clinic, setClinic] = useState<ClinicProfile | null>(null)
@@ -31,6 +41,7 @@ export default function ClinicAccountPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [editError, setEditError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [permitUploading, setPermitUploading] = useState(false)
   const [permitMessage, setPermitMessage] = useState<string | null>(null)
@@ -59,15 +70,15 @@ export default function ClinicAccountPage() {
         return
       }
 
-          const { data, error } = await supabase
+      const { data, error } = await supabase
         .from('clinics')
-        .select('id, name, address, phone, email, description, is_verified, daily_capacity, permit_url')
+        .select('id, name, address, phone, email, description, is_verified, daily_capacity, permit_url, clinic_type')
         .eq('user_id', user.id)
         .maybeSingle()
 
       if (error) {
         if (error.code === '42703') {
-          setMessage('The clinic profile is missing a required column. Run scripts/clinic-permits.sql in the Supabase SQL Editor, then reload this page.')
+          setMessage('The clinic profile is missing a required column. Check the clinic permits, capacity, and clinic-type migrations in the README.')
         } else {
           setMessage('We could not load your clinic profile. Please try again.')
         }
@@ -81,7 +92,7 @@ export default function ClinicAccountPage() {
 
       setClinic(data)
       await refreshPermitSignedUrl(data.permit_url)
-      setForm({ name: data.name, address: data.address, phone: data.phone || '', email: data.email || '', description: data.description || '', dailyCapacity: String(data.daily_capacity) })
+      setForm(clinicForm(data))
     } finally {
       setLoading(false)
     }
@@ -92,31 +103,51 @@ export default function ClinicAccountPage() {
     return () => window.clearTimeout(initialLoad)
   }, [supabase])
 
-  const saveClinic = async () => {
+  const saveClinic = async (categoryOnly = false) => {
     const dailyCapacity = Number(form.dailyCapacity)
-    if (!clinic || !form.name.trim() || !form.address.trim() || !form.phone.trim() || !Number.isInteger(dailyCapacity) || dailyCapacity < 1) return
-    setSaving(true)
-const { data, error } = await supabase
-      .from('clinics')
-      .update({ name: form.name.trim(), address: form.address.trim(), phone: form.phone.trim() || null, email: form.email.trim() || null, description: form.description.trim() || null, daily_capacity: dailyCapacity })
-      .eq('id', clinic.id)
-      .select('id, name, address, phone, email, description, is_verified, daily_capacity, permit_url')
-      .single()
-
-    if (error) {
-      if (error.code === '42703') {
-        setMessage('The clinic profile is missing a required column. Run scripts/clinic-permits.sql in the Supabase SQL Editor, then reload this page.')
-      } else {
-        setMessage('We could not save your clinic details. Please try again.')
-      }
-      setSaving(false)
+    if (!clinic) {
+      setEditError('The clinic profile is unavailable. Please refresh the page.')
       return
     }
+    if (!categoryOnly && (!form.name.trim() || !form.address.trim() || !form.phone.trim() || !Number.isInteger(dailyCapacity) || dailyCapacity < 1)) {
+      setEditError('Enter the required clinic details and a valid daily capacity.')
+      return
+    }
+    if ((categoryOnly && !form.clinicType) || (form.clinicType && !CLINIC_TYPES.some((type) => type === form.clinicType))) {
+      setEditError('Select a valid clinic category.')
+      return
+    }
+    setSaving(true)
+    setEditError(null)
+    try {
+      const { data, error } = await supabase
+        .from('clinics')
+        .update(categoryOnly ? { clinic_type: form.clinicType } : {
+          name: form.name.trim(), address: form.address.trim(), phone: form.phone.trim() || null,
+          email: form.email.trim() || null, description: form.description.trim() || null, daily_capacity: dailyCapacity,
+          ...(form.clinicType && form.clinicType !== clinic.clinic_type ? { clinic_type: form.clinicType } : {}),
+        })
+        .eq('id', clinic.id)
+        .select('id, name, address, phone, email, description, is_verified, daily_capacity, permit_url, clinic_type')
+        .single()
 
-    setClinic(data)
-    setEditing(false)
-    setMessage('Clinic details saved.')
-    setSaving(false)
+      if (error || !data) {
+        setEditError(error?.code === '42703' || error?.code === 'PGRST204'
+          ? 'The clinic profile is missing a required column. Check the clinic permits, capacity, and clinic-type migrations in the README.'
+          : 'We could not save your clinic details. Please try again.')
+        return
+      }
+
+      setClinic(data)
+      setForm(clinicForm(data))
+      setEditing(false)
+      setMessage('Clinic details saved.')
+    } catch (error) {
+      console.error('Could not save clinic details:', error)
+      setEditError('We could not save your clinic details. Please try again.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const uploadPermit = async (file: File) => {
@@ -199,6 +230,10 @@ const { data, error } = await supabase
                 <p className="text-lg text-emerald-950">{clinic.name}</p>
               </div>
               <div>
+                <p className="text-sm font-medium text-muted-foreground">Clinic category</p>
+                <p className="text-lg text-emerald-950">{clinicCategory(clinic.clinic_type)}</p>
+              </div>
+              <div>
                 <p className="text-sm font-medium text-muted-foreground">Email</p>
                 <p className="break-all text-lg text-emerald-950">{clinic.email || 'Not set'}</p>
               </div>
@@ -219,18 +254,32 @@ const { data, error } = await supabase
               <p className="mb-2 text-sm font-medium text-muted-foreground">Description</p>
               <p className="text-foreground">{clinic.description || 'No description provided'}</p>
             </div>
-            <Dialog open={editing} onOpenChange={setEditing}>
+            <Dialog open={editing} onOpenChange={(open) => {
+              if (open) { setForm(clinicForm(clinic)); setEditError(null) }
+              setEditing(open)
+            }}>
               <DialogTrigger><Button className="mt-2"><Pencil className="mr-2 size-4" />Edit clinic details</Button></DialogTrigger>
               <DialogContent className="max-h-[90vh] overflow-y-auto">
                 <DialogHeader><DialogTitle>Edit clinic details</DialogTitle></DialogHeader>
                 <div className="space-y-4 pt-4">
                   <FormField label="Clinic name" value={form.name} onChange={(value) => setForm((current) => ({ ...current, name: value }))} />
+                  <div className="space-y-2">
+                    <Label htmlFor="clinic-category">Clinic category</Label>
+                    <select id="clinic-category" value={form.clinicType} onChange={(event) => setForm((current) => ({ ...current, clinicType: event.target.value }))} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-3 focus:ring-emerald-100">
+                      <option value="" disabled>Select a clinic category</option>
+                      {CLINIC_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+                    </select>
+                    <p className="text-xs text-muted-foreground">Choose the category that best matches your clinic. Clinics without a category appear as Unclassified.</p>
+                    <Button type="button" variant="outline" disabled={saving || !form.clinicType || form.clinicType === clinic.clinic_type} onClick={() => saveClinic(true)}>Save category only</Button>
+                    <p className="text-xs text-muted-foreground">This saves only the category; other edits are not saved.</p>
+                  </div>
                   <FormField label="Address" value={form.address} onChange={(value) => setForm((current) => ({ ...current, address: value }))} />
                   <FormField label="Phone number" value={form.phone} onChange={(value) => setForm((current) => ({ ...current, phone: value }))} required type="tel" />
                   <FormField label="Email" type="email" value={form.email} onChange={(value) => setForm((current) => ({ ...current, email: value }))} />
                   <FormField label="Daily patient capacity" type="number" min="1" value={form.dailyCapacity} onChange={(value) => setForm((current) => ({ ...current, dailyCapacity: value }))} />
                   <div className="space-y-2"><Label htmlFor="clinic-description">Description</Label><textarea id="clinic-description" value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} className="h-24 w-full resize-none rounded-md border border-input p-3 text-sm outline-none focus:border-emerald-500 focus:ring-3 focus:ring-emerald-100" /></div>
-                  <Button className="w-full" disabled={saving || !form.name.trim() || !form.address.trim() || !form.phone.trim() || !Number.isInteger(Number(form.dailyCapacity)) || Number(form.dailyCapacity) < 1} onClick={saveClinic}>{saving ? 'Saving changes...' : 'Save clinic details'}</Button>
+                  {editError && <p role="alert" className="text-sm text-red-700">{editError}</p>}
+                  <Button className="w-full" disabled={saving || !form.name.trim() || !form.address.trim() || !form.phone.trim() || !Number.isInteger(Number(form.dailyCapacity)) || Number(form.dailyCapacity) < 1} onClick={() => saveClinic()}>{saving ? 'Saving changes...' : 'Save clinic details'}</Button>
                 </div>
               </DialogContent>
             </Dialog>

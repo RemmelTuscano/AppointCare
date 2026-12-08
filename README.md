@@ -145,7 +145,9 @@ Apply `scripts/migrations/20261202020000_clinic_types.sql` in the Supabase SQL E
 for each environment before deploying the clinic-type dropdown. Apply it after
 `scripts/migrations/20261119000000_fix_signup_profile_details.sql`, which also defines
 the signup trigger. New clinic registrations save the selected type in `clinics.clinic_type`;
-existing clinics remain unclassified.
+existing clinics remain unclassified until their owners choose a category under
+**Account & settings > Edit clinic details**. Changing the category does not change
+the clinic's verification status.
 Patients browse all registered clinics by type. Verified clinics have a check mark and
 only verified clinics accept patient appointment requests. The directory exposes clinic
 names, addresses, types, and verification status; it does not expose unverified clinics'
